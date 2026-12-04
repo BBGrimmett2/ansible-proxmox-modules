@@ -134,7 +134,7 @@ All modules support two authentication methods:
 | `proxmox_backup_info` | Query backup job configurations |
 | `proxmox_backup_restore` | Restore VMs/containers from backup |
 
-### Cluster & High Availability (6)
+### Cluster & High Availability (7)
 
 | Module | Description |
 |--------|-------------|
@@ -143,8 +143,9 @@ All modules support two authentication methods:
 | `proxmox_cluster_join_info` | Get cluster join information |
 | `proxmox_cluster_metrics` | Configure external metrics servers (Graphite/InfluxDB) |
 | `proxmox_cluster_log_info` | Query cluster logs |
-| `proxmox_ha_group` | Manage HA groups with node priorities |
+| `proxmox_ha_group` | Manage HA groups with node priorities (PVE 8 and earlier) |
 | `proxmox_ha_resource` | Manage HA resource assignments and state |
+| `proxmox_ha_rule_info` | List HA rules (node-affinity, resource-affinity; PVE 9 and later) |
 
 ### Ceph (7)
 

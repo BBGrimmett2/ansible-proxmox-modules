@@ -30,7 +30,11 @@ options:
     choices: ['started', 'stopped', 'ignored', 'disabled']
     default: started
   group:
-    description: The HA group for this resource.
+    description:
+      - The HA group for this resource.
+      - Proxmox VE 8 and earlier only. Proxmox VE 9 replaced HA groups with HA rules and rejects
+        this option once groups have been migrated; the module then fails with a message saying so.
+        On Proxmox VE 9, leave it unset and place resources with node-affinity HA rules.
     type: str
   max_restart:
     description: Maximum number of restart attempts.
@@ -84,6 +88,7 @@ ha_state:
 '''
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ha_groups_migrated
 
 try:
     from proxmoxer import ProxmoxAPI
@@ -98,6 +103,16 @@ def get_ha_resource(proxmox, sid):
         return proxmox.cluster.ha.resources(sid).get()
     except Exception:
         return None
+
+
+def _fail_api(module, action, sid, exc):
+    if ha_groups_migrated(exc):
+        module.fail_json(
+            msg="Failed to %s HA resource '%s': the 'group' option is not supported after HA groups "
+                "were migrated to HA rules in Proxmox VE 9. Remove 'group' and use node-affinity "
+                "HA rules instead." % (action, sid),
+            api_error=str(exc))
+    module.fail_json(msg="Failed to %s HA resource '%s': %s" % (action, sid, str(exc)))
 
 
 def main():
@@ -180,7 +195,7 @@ def main():
             try:
                 proxmox.cluster.ha.resources.post(**create_params)
             except Exception as e:
-                module.fail_json(msg="Failed to create HA resource '%s': %s" % (sid, str(e)))
+                _fail_api(module, 'create', sid, e)
     else:
         update_params = {}
         for key, value in desired.items():
@@ -192,7 +207,7 @@ def main():
                 try:
                     proxmox.cluster.ha.resources(sid).put(**update_params)
                 except Exception as e:
-                    module.fail_json(msg="Failed to update HA resource '%s': %s" % (sid, str(e)))
+                    _fail_api(module, 'update', sid, e)
 
     result['ha_state'] = params['ha_state']
     module.exit_json(changed=changed, **result)
