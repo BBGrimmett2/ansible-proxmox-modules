@@ -150,7 +150,7 @@ READ_ONLY_COMMANDS = frozenset([
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -175,6 +175,8 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
@@ -183,7 +185,7 @@ def main():
     file_content = module.params.get('file_content')
     exec_command = module.params.get('exec_command')
 
-    base_url = 'nodes/{0}/qemu/{1}/agent'.format(node, vmid)
+    agent = proxmox.nodes(node).qemu(vmid).agent
     changed = command not in READ_ONLY_COMMANDS
 
     if module.check_mode and changed:
@@ -195,28 +197,17 @@ def main():
             ),
         )
 
-    if command == 'file-read':
-        result = module.proxmox_request(
-            'GET',
-            '{0}/file-read'.format(base_url),
-            params={'file': file_path},
-        )
-    elif command == 'file-write':
-        result = module.proxmox_request(
-            'POST',
-            '{0}/file-write'.format(base_url),
-            data={'file': file_path, 'content': file_content},
-        )
-    elif command == 'exec':
-        result = module.proxmox_request(
-            'POST',
-            '{0}/exec'.format(base_url),
-            data={'command': exec_command},
-        )
-    else:
-        result = module.proxmox_request(
-            'GET', '{0}/{1}'.format(base_url, command),
-        )
+    try:
+        if command == 'file-read':
+            result = agent('file-read').get(file=file_path)
+        elif command == 'file-write':
+            result = agent('file-write').post(file=file_path, content=file_content)
+        elif command == 'exec':
+            result = agent('exec').post(command=exec_command)
+        else:
+            result = agent(command).get()
+    except Exception as e:
+        module.fail_json(msg="Guest agent command '{0}' failed on VM {1}: {2}".format(command, vmid, e))
 
     module.exit_json(
         changed=changed,

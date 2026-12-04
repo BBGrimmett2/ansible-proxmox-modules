@@ -103,7 +103,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -114,6 +114,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     start = module.params['start']
@@ -128,16 +130,13 @@ def main():
     if since is not None:
         params['since'] = since
 
-    if node:
-        api_path = '/nodes/{node}/firewall/log'
-        result = module.proxmox_api_call(
-            'GET', api_path, node=node, **params
-        )
-    else:
-        api_path = '/cluster/firewall/log'
-        result = module.proxmox_api_call(
-            'GET', api_path, **params
-        )
+    try:
+        if node:
+            result = proxmox.nodes(node).firewall.log.get(**params)
+        else:
+            result = proxmox.cluster.firewall.log.get(**params)
+    except Exception as e:
+        module.fail_json(msg="Failed to get firewall log: {0}".format(e))
 
     module.exit_json(changed=False, firewall_logs=result or [])
 

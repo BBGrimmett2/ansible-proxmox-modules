@@ -131,7 +131,7 @@ def _parse_ha(ha_string):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             migration=dict(type='str', choices=['secure', 'insecure']),
             migration_network=dict(type='str'),
@@ -147,9 +147,11 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     try:
-        current = module.proxmox_api.cluster.options.get()
+        current = proxmox.cluster.options.get()
     except Exception as e:
         module.fail_json(msg="Failed to get cluster options: {0}".format(e))
 
@@ -193,8 +195,8 @@ def main():
         module.exit_json(changed=True, options=current, diff=diff)
 
     try:
-        module.proxmox_api.cluster.options.put(**changes)
-        updated = module.proxmox_api.cluster.options.get()
+        proxmox.cluster.options.put(**changes)
+        updated = proxmox.cluster.options.get()
     except Exception as e:
         module.fail_json(msg="Failed to update cluster options: {0}".format(e))
 

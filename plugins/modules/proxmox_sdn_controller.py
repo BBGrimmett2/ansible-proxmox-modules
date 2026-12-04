@@ -155,7 +155,7 @@ def _needs_update(current, desired):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             controller=dict(type='str', required=True),
             type=dict(type='str', choices=['evpn', 'bgp']),
@@ -178,15 +178,18 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     controller = module.params['controller']
     ctrl_type = module.params['type']
     state = module.params['state']
 
     # Fetch existing controllers
-    existing = module.proxmox_api_call(
-        'GET', '/cluster/sdn/controllers'
-    )
+    try:
+        existing = proxmox.cluster.sdn.controllers.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list SDN controllers: {0}".format(e))
 
     current = None
     if existing is not None:
@@ -207,12 +210,10 @@ def main():
             if module.check_mode:
                 module.exit_json(changed=True)
 
-            result = module.proxmox_api_call(
-                'PUT',
-                '/cluster/sdn/controllers/{controller}',
-                controller=controller,
-                **desired,
-            )
+            try:
+                result = proxmox.cluster.sdn.controllers(controller).put(**desired)
+            except Exception as e:
+                module.fail_json(msg="Failed to update SDN controller '{0}': {1}".format(controller, e))
             module.exit_json(changed=True, controller_info=result)
 
         if module.check_mode:
@@ -221,10 +222,10 @@ def main():
         desired['controller'] = controller
         desired['type'] = ctrl_type
 
-        result = module.proxmox_api_call(
-            'POST', '/cluster/sdn/controllers',
-            **desired,
-        )
+        try:
+            result = proxmox.cluster.sdn.controllers.post(**desired)
+        except Exception as e:
+            module.fail_json(msg="Failed to create SDN controller '{0}': {1}".format(controller, e))
         module.exit_json(changed=True, controller_info=result)
 
     else:  # absent
@@ -234,11 +235,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE',
-            '/cluster/sdn/controllers/{controller}',
-            controller=controller,
-        )
+        try:
+            proxmox.cluster.sdn.controllers(controller).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete SDN controller '{0}': {1}".format(controller, e))
         module.exit_json(changed=True)
 
 

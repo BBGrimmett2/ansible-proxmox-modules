@@ -5,158 +5,91 @@
 from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 
-"""Tests for proxmox_acl module.
+"""Tests for proxmox_acl module."""
 
-Note: proxmox_acl uses ProxmoxModule but accesses module.params, module.exit_json,
-module.check_mode, and module.proxmox_request directly on the ProxmoxModule
-instance.  Since ProxmoxModule doesn't expose those (they live on the wrapped
-AnsibleModule at self.module), these tests patch proxmox_request onto the
-ProxmoxModule class before running the module.
-"""
+import json
+from unittest.mock import MagicMock
 
 import pytest
-from unittest.mock import MagicMock, patch
 
+from ansible_collections.stevefulme1.proxmox.plugins.modules import proxmox_acl
 from tests.unit.conftest import set_module_args
 
-MODULE_PATH = (
-    "ansible_collections.stevefulme1.proxmox.plugins.modules.proxmox_acl"
-)
-MODULE_UTILS_PATH = (
-    "ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox"
-)
+EXISTING = [
+    {"path": "/vms/100", "roleid": "PVEAdmin", "ugid": "admin@pve", "type": "user", "propagate": 1},
+]
 
 
-def _acl_request_handler(current_acls):
-    """Return a side_effect callable simulating proxmox_request for ACL ops."""
-
-    def _handler(method, path, data=None):
-        if method == "GET" and path == "access/acl":
-            return list(current_acls)
-        if method == "PUT" and path == "access/acl":
-            return None
-        raise ValueError("Unexpected request: %s %s" % (method, path))
-
-    return _handler
+@pytest.fixture
+def api(monkeypatch):
+    api = MagicMock()
+    api.access.acl.get.return_value = []
+    monkeypatch.setattr(proxmox_acl.ProxmoxModule, 'get_api', lambda self: api)
+    return api
 
 
-def _patch_proxmox_module_for_acl(current_acls):
-    """Context manager that adds the attributes proxmox_acl expects on ProxmoxModule.
-
-    The ACL module treats its ProxmoxModule instance as if it were an AnsibleModule:
-    it reads .params, .check_mode, .exit_json(), .fail_json(), and .proxmox_request().
-    We add lightweight delegation so the module code can run.
-    """
-    from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import (
-        ProxmoxModule,
-    )
-
-    handler = _acl_request_handler(current_acls)
-
-    original_init = ProxmoxModule.__init__
-
-    def _patched_init(self, *args, **kwargs):
-        original_init(self, *args, **kwargs)
-        # Expose AnsibleModule attributes directly on self
-        self.params = self.module.params
-        self.check_mode = self.module.check_mode
-        self.exit_json = self.module.exit_json
-        self.fail_json = self.module.fail_json
-        self.proxmox_request = MagicMock(side_effect=handler)
-
-    return patch.object(ProxmoxModule, "__init__", _patched_init)
-
-
-def _run_module():
-    from ansible_collections.stevefulme1.proxmox.plugins.modules import proxmox_acl
-
-    with pytest.raises(SystemExit) as exc_info:
-        proxmox_acl.main()
-    return exc_info.value.code
+@pytest.fixture
+def run_module(api, module_args, capsys):
+    def run(params, check_mode=False):
+        args = dict(module_args, path="/vms/100", roles=["PVEAdmin"],
+                    _ansible_check_mode=check_mode)
+        args.update(params)
+        set_module_args(args)
+        with pytest.raises(SystemExit) as exc:
+            proxmox_acl.main()
+        result = json.loads(capsys.readouterr().out)
+        assert exc.value.code == (1 if result.get('failed') else 0)
+        return result
+    return run
 
 
 class TestAclAdd:
-    """Adding new ACL entries."""
-
-    @patch(MODULE_UTILS_PATH + ".ProxmoxAPI")
-    def test_add_user_acl(self, mock_api_cls, module_args):
-        mock_api_cls.return_value = MagicMock()
-
-        module_args.update(
-            path="/vms/100",
-            roles=["PVEAdmin"],
-            users=["admin@pve"],
-            state="present",
+    def test_add_user_acl(self, api, run_module):
+        result = run_module({"users": ["admin@pve"]})
+        assert result['changed']
+        api.access.acl.put.assert_called_once_with(
+            path="/vms/100", roles="PVEAdmin", users="admin@pve", propagate=1,
         )
-        set_module_args(module_args)
 
-        with _patch_proxmox_module_for_acl(current_acls=[]):
-            rc = _run_module()
-
-        assert rc == 0
-
-    @patch(MODULE_UTILS_PATH + ".ProxmoxAPI")
-    def test_add_group_acl(self, mock_api_cls, module_args):
-        mock_api_cls.return_value = MagicMock()
-
-        module_args.update(
-            path="/",
-            roles=["PVEAuditor"],
-            groups=["developers"],
-            propagate=True,
-            state="present",
+    def test_add_group_acl(self, api, run_module):
+        result = run_module({"path": "/", "roles": ["PVEAuditor"], "groups": ["developers"], "propagate": False})
+        assert result['changed']
+        api.access.acl.put.assert_called_once_with(
+            path="/", roles="PVEAuditor", groups="developers", propagate=0,
         )
-        set_module_args(module_args)
 
-        with _patch_proxmox_module_for_acl(current_acls=[]):
-            rc = _run_module()
-
-        assert rc == 0
+    def test_add_check_mode(self, api, run_module):
+        result = run_module({"users": ["admin@pve"]}, check_mode=True)
+        assert result['changed']
+        api.access.acl.put.assert_not_called()
 
 
 class TestAclRemove:
-    """Removing ACL entries."""
-
-    @patch(MODULE_UTILS_PATH + ".ProxmoxAPI")
-    def test_remove_acl(self, mock_api_cls, module_args):
-        mock_api_cls.return_value = MagicMock()
-
-        module_args.update(
-            path="/vms/100",
-            roles=["PVEAdmin"],
-            users=["admin@pve"],
-            state="absent",
+    def test_remove_acl(self, api, run_module):
+        api.access.acl.get.return_value = EXISTING
+        result = run_module({"users": ["admin@pve"], "state": "absent"})
+        assert result['changed']
+        api.access.acl.put.assert_called_once_with(
+            path="/vms/100", roles="PVEAdmin", users="admin@pve", propagate=1, delete=1,
         )
-        set_module_args(module_args)
 
-        existing_acls = [
-            {"path": "/vms/100", "roleid": "PVEAdmin", "ugid": "admin@pve", "type": "user"},
-        ]
-        with _patch_proxmox_module_for_acl(current_acls=existing_acls):
-            rc = _run_module()
-
-        assert rc == 0
+    def test_remove_absent_acl(self, api, run_module):
+        result = run_module({"users": ["admin@pve"], "state": "absent"})
+        assert not result['changed']
+        api.access.acl.put.assert_not_called()
 
 
 class TestAclIdempotent:
-    """ACL already exists -- no change."""
+    def test_acl_already_present(self, api, run_module):
+        api.access.acl.get.return_value = EXISTING
+        result = run_module({"users": ["admin@pve"]})
+        assert not result['changed']
+        api.access.acl.put.assert_not_called()
 
-    @patch(MODULE_UTILS_PATH + ".ProxmoxAPI")
-    def test_acl_already_present(self, mock_api_cls, module_args):
-        mock_api_cls.return_value = MagicMock()
 
-        module_args.update(
-            path="/vms/100",
-            roles=["PVEAdmin"],
-            users=["admin@pve"],
-            state="present",
-        )
-        set_module_args(module_args)
-
-        existing_acls = [
-            {"path": "/vms/100", "roleid": "PVEAdmin", "ugid": "admin@pve", "type": "user"},
-        ]
-        with _patch_proxmox_module_for_acl(current_acls=existing_acls):
-            rc = _run_module()
-
-        assert rc == 0
+class TestAclErrors:
+    def test_api_error_fails_cleanly(self, api, run_module):
+        api.access.acl.get.side_effect = Exception("boom")
+        result = run_module({"users": ["admin@pve"]})
+        assert result['failed']
+        assert 'boom' in result['msg']

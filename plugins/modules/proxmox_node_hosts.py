@@ -78,7 +78,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             content=dict(type='str', required=True),
@@ -86,12 +86,14 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     desired_content = module.params['content']
 
     try:
-        current = module.proxmox_api.nodes(node).hosts.get()
+        current = proxmox.nodes(node).hosts.get()
     except Exception as e:
         module.fail_json(msg="Failed to get hosts file for node '{0}': {1}".format(node, e))
 
@@ -105,11 +107,11 @@ def main():
         module.exit_json(changed=True, digest=current_digest, content=desired_content)
 
     try:
-        module.proxmox_api.nodes(node).hosts.post(
+        proxmox.nodes(node).hosts.post(
             data=desired_content,
             digest=current_digest,
         )
-        updated = module.proxmox_api.nodes(node).hosts.get()
+        updated = proxmox.nodes(node).hosts.get()
     except Exception as e:
         module.fail_json(msg="Failed to update hosts file for node '{0}': {1}".format(node, e))
 

@@ -130,7 +130,7 @@ def _format_dhcp_ranges(dhcp_range):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             vnet=dict(type='str', required=True),
             subnet=dict(type='str', required=True),
@@ -151,6 +151,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     vnet = module.params['vnet']
     subnet = module.params['subnet']
@@ -158,12 +160,12 @@ def main():
     dhcp_dns_server = module.params['dhcp_dns_server']
     state = module.params['state']
 
-    api_path = '/cluster/sdn/vnets/{vnet}/subnets/{subnet}'
-
     # Fetch existing subnet config
-    current = module.proxmox_api_call(
-        'GET', api_path, vnet=vnet, subnet=subnet,
-    )
+    subnet_api = proxmox.cluster.sdn.vnets(vnet).subnets(subnet)
+    try:
+        current = subnet_api.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get subnet '{0}' on VNet '{1}': {2}".format(subnet, vnet, e))
 
     if state == 'present':
         params = {}
@@ -188,9 +190,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        result = module.proxmox_api_call(
-            'PUT', api_path, vnet=vnet, subnet=subnet, **params,
-        )
+        try:
+            result = subnet_api.put(**params)
+        except Exception as e:
+            module.fail_json(msg="Failed to update DHCP on subnet '{0}': {1}".format(subnet, e))
         module.exit_json(changed=True, subnet_info=result)
 
     else:  # absent
@@ -213,9 +216,10 @@ def main():
             else:
                 params['delete'] = 'dhcp-dns-server'
 
-        result = module.proxmox_api_call(
-            'PUT', api_path, vnet=vnet, subnet=subnet, **params,
-        )
+        try:
+            result = subnet_api.put(**params)
+        except Exception as e:
+            module.fail_json(msg="Failed to remove DHCP from subnet '{0}': {1}".format(subnet, e))
         module.exit_json(changed=True, subnet_info=result)
 
 

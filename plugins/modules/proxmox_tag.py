@@ -139,7 +139,7 @@ def _tags_to_string(tags):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -154,6 +154,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
@@ -161,9 +163,12 @@ def main():
     desired_tags = set(module.params['tags'])
     state = module.params['state']
 
-    config_path = 'nodes/{0}/{1}/{2}/config'.format(node, vm_type, vmid)
+    config_api = proxmox.nodes(node)(vm_type)(vmid).config
 
-    current_config = module.proxmox_request('GET', config_path)
+    try:
+        current_config = config_api.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get config for {0} {1}: {2}".format(vm_type, vmid, e))
     current_tags = _parse_tags(current_config.get('tags', ''))
 
     if state == 'present':
@@ -175,9 +180,10 @@ def main():
 
     if changed and not module.check_mode:
         tag_string = _tags_to_string(new_tags)
-        module.proxmox_request(
-            'PUT', config_path, data={'tags': tag_string},
-        )
+        try:
+            config_api.put(tags=tag_string)
+        except Exception as e:
+            module.fail_json(msg="Failed to update tags for {0} {1}: {2}".format(vm_type, vmid, e))
 
     msg = (
         "Tags updated for VM {0}.".format(vmid)
