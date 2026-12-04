@@ -78,7 +78,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             name=dict(type='str', required=True),
@@ -91,6 +91,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     name = module.params['name']
@@ -98,9 +100,10 @@ def main():
     state = module.params['state']
 
     # List existing MDS daemons
-    existing = module.proxmox_api_call(
-        'GET', '/nodes/{node}/ceph/mds', node=node
-    )
+    try:
+        existing = proxmox.nodes(node).ceph.mds.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list Ceph MDS daemons on node '{0}': {1}".format(node, e))
 
     current = None
     if existing is not None:
@@ -120,10 +123,10 @@ def main():
         if hotstandby is not None:
             params['hotstandby'] = int(hotstandby)
 
-        result = module.proxmox_api_call(
-            'POST', '/nodes/{node}/ceph/mds/{name}',
-            node=node, name=name, **params
-        )
+        try:
+            result = proxmox.nodes(node).ceph.mds(name).post(**params)
+        except Exception as e:
+            module.fail_json(msg="Failed to create Ceph MDS '{0}': {1}".format(name, e))
         module.exit_json(changed=True, mds=result)
 
     else:  # absent
@@ -133,10 +136,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE', '/nodes/{node}/ceph/mds/{name}',
-            node=node, name=name,
-        )
+        try:
+            proxmox.nodes(node).ceph.mds(name).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete Ceph MDS '{0}': {1}".format(name, e))
         module.exit_json(changed=True)
 
 

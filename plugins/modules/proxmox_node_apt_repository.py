@@ -124,7 +124,7 @@ def _find_repo(repos_data, handle):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             handle=dict(type='str', required=True),
@@ -133,13 +133,14 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     node = module.params['node']
     handle = module.params['handle']
     enabled = module.params['enabled']
     state = module.params['state']
 
-    api = module.get_api()
+    api = proxmox_module.get_api()
 
     # Fetch current repository configuration
     try:

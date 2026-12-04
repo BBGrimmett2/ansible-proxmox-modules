@@ -234,16 +234,21 @@ def main():
     for i in range(16):
         arg_spec['ipconfig{0}'.format(i)] = dict(type='str')
 
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=arg_spec,
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
 
-    config_path = 'nodes/{0}/qemu/{1}/config'.format(node, vmid)
-    current = module.proxmox_request('GET', config_path)
+    config_api = proxmox.nodes(node).qemu(vmid).config
+    try:
+        current = config_api.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get config for VM {0}: {1}".format(vmid, e))
     desired = _build_desired(module)
 
     if not desired:
@@ -255,7 +260,10 @@ def main():
     changed = _needs_update(current, desired)
 
     if changed and not module.check_mode:
-        module.proxmox_request('PUT', config_path, data=desired)
+        try:
+            config_api.put(**desired)
+        except Exception as e:
+            module.fail_json(msg="Failed to update cloud-init config for VM {0}: {1}".format(vmid, e))
 
     msg = (
         "Cloud-init configuration updated for VM {0}.".format(vmid)

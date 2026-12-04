@@ -103,7 +103,7 @@ TYPE_PATHS = {
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -115,14 +115,18 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     sdn_type = module.params['type']
 
-    if sdn_type:
-        api_path = TYPE_PATHS[sdn_type]
-        result = module.proxmox_api_call('GET', api_path)
-    else:
-        result = module.proxmox_api_call('GET', '/cluster/sdn')
+    try:
+        if sdn_type:
+            result = proxmox(TYPE_PATHS[sdn_type]).get()
+        else:
+            result = proxmox.cluster.sdn.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get SDN configuration: {0}".format(e))
 
     module.exit_json(changed=False, sdn=result or [])
 

@@ -134,7 +134,7 @@ def _needs_update(current, desired):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             ipam=dict(type='str', required=True),
             type=dict(type='str', choices=['pve', 'netbox', 'phpipam']),
@@ -152,13 +152,18 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     ipam = module.params['ipam']
     ipam_type = module.params['type']
     state = module.params['state']
 
     # Fetch existing IPAM backends
-    existing = module.proxmox_api_call('GET', '/cluster/sdn/ipams')
+    try:
+        existing = proxmox.cluster.sdn.ipams.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list SDN IPAM backends: {0}".format(e))
 
     current = None
     if existing is not None:
@@ -177,10 +182,10 @@ def main():
             if module.check_mode:
                 module.exit_json(changed=True)
 
-            result = module.proxmox_api_call(
-                'PUT', '/cluster/sdn/ipams/{ipam}',
-                ipam=ipam, **desired,
-            )
+            try:
+                result = proxmox.cluster.sdn.ipams(ipam).put(**desired)
+            except Exception as e:
+                module.fail_json(msg="Failed to update SDN IPAM backend '{0}': {1}".format(ipam, e))
             module.exit_json(changed=True, ipam_info=result)
 
         if module.check_mode:
@@ -189,9 +194,10 @@ def main():
         desired['ipam'] = ipam
         desired['type'] = ipam_type
 
-        result = module.proxmox_api_call(
-            'POST', '/cluster/sdn/ipams', **desired,
-        )
+        try:
+            result = proxmox.cluster.sdn.ipams.post(**desired)
+        except Exception as e:
+            module.fail_json(msg="Failed to create SDN IPAM backend '{0}': {1}".format(ipam, e))
         module.exit_json(changed=True, ipam_info=result)
 
     else:  # absent
@@ -201,9 +207,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE', '/cluster/sdn/ipams/{ipam}', ipam=ipam,
-        )
+        try:
+            proxmox.cluster.sdn.ipams(ipam).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete SDN IPAM backend '{0}': {1}".format(ipam, e))
         module.exit_json(changed=True)
 
 

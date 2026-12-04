@@ -135,39 +135,35 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 )
 
 
-def _do_resize(module, node, vmid, disk, size):
+def _do_resize(proxmox, node, vmid, disk, size):
     """Resize a VM disk."""
-    api_path = 'nodes/{0}/qemu/{1}/resize'.format(node, vmid)
-    data = {'disk': disk, 'size': size}
-    module.proxmox_request('PUT', api_path, data=data)
+    proxmox.nodes(node).qemu(vmid).resize.put(disk=disk, size=size)
     return "Disk '{0}' resized successfully on VM {1}.".format(disk, vmid)
 
 
-def _do_move(module, node, vmid, disk, storage, delete_source):
+def _do_move(proxmox, node, vmid, disk, storage, delete_source):
     """Move a VM disk to another storage."""
-    api_path = 'nodes/{0}/qemu/{1}/move_disk'.format(node, vmid)
     data = {'disk': disk, 'storage': storage}
     if delete_source:
         data['delete'] = 1
-    module.proxmox_request('POST', api_path, data=data)
+    proxmox.nodes(node).qemu(vmid).move_disk.post(**data)
     return "Disk '{0}' moved to storage '{1}' on VM {2}.".format(
         disk, storage, vmid,
     )
 
 
-def _do_import(module, node, vmid, disk, source, storage, fmt):
+def _do_import(proxmox, node, vmid, disk, source, storage, fmt):
     """Import an external disk image."""
-    api_path = 'nodes/{0}/qemu/{1}/config'.format(node, vmid)
     import_str = '{0}:0,import-from={1}'.format(storage, source)
     if fmt:
         import_str += ',format={0}'.format(fmt)
     data = {disk: import_str}
-    module.proxmox_request('PUT', api_path, data=data)
+    proxmox.nodes(node).qemu(vmid).config.put(**data)
     return "Disk image imported to '{0}' on VM {1}.".format(disk, vmid)
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -189,6 +185,8 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
@@ -203,21 +201,24 @@ def main():
             ),
         )
 
-    if action == 'resize':
-        msg = _do_resize(module, node, vmid, disk, module.params['size'])
-    elif action == 'move':
-        msg = _do_move(
-            module, node, vmid, disk,
-            module.params['storage'],
-            module.params.get('delete', False),
-        )
-    elif action == 'import':
-        msg = _do_import(
-            module, node, vmid, disk,
-            module.params['source'],
-            module.params['storage'],
-            module.params.get('format'),
-        )
+    try:
+        if action == 'resize':
+            msg = _do_resize(proxmox, node, vmid, disk, module.params['size'])
+        elif action == 'move':
+            msg = _do_move(
+                proxmox, node, vmid, disk,
+                module.params['storage'],
+                module.params.get('delete', False),
+            )
+        elif action == 'import':
+            msg = _do_import(
+                proxmox, node, vmid, disk,
+                module.params['source'],
+                module.params['storage'],
+                module.params.get('format'),
+            )
+    except Exception as e:
+        module.fail_json(msg="Failed to {0} disk '{1}' on VM {2}: {3}".format(action, disk, vmid, e))
 
     module.exit_json(changed=True, vmid=vmid, disk=disk, msg=msg)
 

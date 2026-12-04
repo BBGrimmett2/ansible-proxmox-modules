@@ -83,7 +83,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             name=dict(type='str', required=True),
@@ -97,6 +97,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     name = module.params['name']
@@ -105,9 +107,10 @@ def main():
     state = module.params['state']
 
     # Fetch existing CephFS filesystems
-    existing = module.proxmox_api_call(
-        'GET', '/nodes/{node}/ceph/fs', node=node
-    )
+    try:
+        existing = proxmox.nodes(node).ceph.fs.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list CephFS filesystems on node '{0}': {1}".format(node, e))
 
     current = None
     if existing is not None:
@@ -123,15 +126,16 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        params = {'name': name}
+        params = {}
         if pg_num is not None:
             params['pg_num'] = pg_num
         if add_storage is not None:
             params['add-storage'] = int(add_storage)
 
-        result = module.proxmox_api_call(
-            'POST', '/nodes/{node}/ceph/fs', node=node, **params
-        )
+        try:
+            result = proxmox.nodes(node).ceph.fs(name).post(**params)
+        except Exception as e:
+            module.fail_json(msg="Failed to create CephFS '{0}': {1}".format(name, e))
         module.exit_json(changed=True, filesystem=result)
 
     else:  # absent
@@ -141,10 +145,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE', '/nodes/{node}/ceph/fs/{name}',
-            node=node, name=name,
-        )
+        try:
+            proxmox.nodes(node).ceph.fs(name).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete CephFS '{0}': {1}".format(name, e))
         module.exit_json(changed=True)
 
 

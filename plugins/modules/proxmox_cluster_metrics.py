@@ -117,7 +117,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             name=dict(type='str', required=True),
             type=dict(type='str', choices=['graphite', 'influxdb']),
@@ -135,13 +135,15 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     name = module.params['name']
     state = module.params['state']
 
     # Get list of existing metrics servers
     try:
-        existing_servers = module.proxmox_api.cluster.metrics.server.get()
+        existing_servers = proxmox.cluster.metrics.server.get()
     except Exception as e:
         module.fail_json(msg="Failed to get metrics servers: {0}".format(e))
 
@@ -159,7 +161,7 @@ def main():
             module.exit_json(changed=True, name=name)
 
         try:
-            module.proxmox_api.cluster.metrics.server(name).delete()
+            proxmox.cluster.metrics.server(name).delete()
         except Exception as e:
             module.fail_json(msg="Failed to delete metrics server '{0}': {1}".format(name, e))
 
@@ -192,7 +194,7 @@ def main():
             module.exit_json(changed=True, name=name, metrics_server=current)
 
         try:
-            module.proxmox_api.cluster.metrics.server(name).put(**changes)
+            proxmox.cluster.metrics.server(name).put(**changes)
         except Exception as e:
             module.fail_json(
                 msg="Failed to update metrics server '{0}': {1}".format(name, e)
@@ -207,7 +209,7 @@ def main():
             create_params['disable'] = int(create_params['disable'])
 
         try:
-            module.proxmox_api.cluster.metrics.server(name).post(**create_params)
+            proxmox.cluster.metrics.server(name).post(**create_params)
         except Exception as e:
             module.fail_json(
                 msg="Failed to create metrics server '{0}': {1}".format(name, e)
@@ -215,7 +217,7 @@ def main():
 
     # Fetch updated configuration
     try:
-        updated_servers = module.proxmox_api.cluster.metrics.server.get()
+        updated_servers = proxmox.cluster.metrics.server.get()
         updated = None
         for srv in updated_servers:
             if srv.get('id') == name or srv.get('name') == name:

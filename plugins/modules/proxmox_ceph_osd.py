@@ -109,7 +109,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             osdid=dict(type='int'),
@@ -126,13 +126,15 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     state = module.params['state']
 
     # Get list of existing OSDs
     try:
-        osd_data = module.proxmox_api.nodes(node).ceph.osd.get()
+        osd_data = proxmox.nodes(node).ceph.osd.get()
     except Exception as e:
         module.fail_json(msg="Failed to list Ceph OSDs on node '{0}': {1}".format(node, e))
 
@@ -165,7 +167,7 @@ def main():
             create_params['crush-device-class'] = module.params['crush_device_class']
 
         try:
-            result = module.proxmox_api.nodes(node).ceph.osd.post(**create_params)
+            result = proxmox.nodes(node).ceph.osd.post(**create_params)
         except Exception as e:
             module.fail_json(
                 msg="Failed to create Ceph OSD on device '{0}' on node '{1}': {2}".format(
@@ -174,7 +176,7 @@ def main():
             )
 
         try:
-            osd_data = module.proxmox_api.nodes(node).ceph.osd.get()
+            osd_data = proxmox.nodes(node).ceph.osd.get()
             osd_list = (
                 osd_data if isinstance(osd_data, list)
                 else osd_data.get('root', {}).get('children', [])
@@ -200,14 +202,14 @@ def main():
         module.exit_json(changed=True, osdid=osdid, osds=osd_list)
 
     try:
-        module.proxmox_api.nodes(node).ceph.osd(osdid).delete()
+        proxmox.nodes(node).ceph.osd(osdid).delete()
     except Exception as e:
         module.fail_json(
             msg="Failed to delete Ceph OSD '{0}' on node '{1}': {2}".format(osdid, node, e)
         )
 
     try:
-        osd_data = module.proxmox_api.nodes(node).ceph.osd.get()
+        osd_data = proxmox.nodes(node).ceph.osd.get()
         osd_list = (
             osd_data if isinstance(osd_data, list)
             else osd_data.get('root', {}).get('children', [])
