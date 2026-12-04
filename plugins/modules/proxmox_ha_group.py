@@ -14,6 +14,9 @@ description:
   - Create, update, or delete High Availability groups in a Proxmox VE cluster.
   - HA groups define which nodes a resource may run on and with what priority.
   - Requires the proxmoxer Python library.
+  - Works on Proxmox VE 8 and earlier. Proxmox VE 9 replaced HA groups with HA rules
+    (C(node-affinity) rules replace group node priorities and O(restricted)). After that migration,
+    the module fails with a message saying so, and does not change anything.
 version_added: "1.0.0"
 author:
   - Steve Fulmer (@stevefulme1)
@@ -91,7 +94,13 @@ group:
   sample: ha_prod
 '''
 
-from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ProxmoxModule
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import (
+    ProxmoxModule,
+    ha_groups_migrated,
+)
+
+MIGRATED_MSG = ("HA groups were migrated to HA rules in Proxmox VE 9 and can no longer be managed. "
+                "Use node-affinity HA rules instead (see stevefulme1.proxmox.proxmox_ha_rule_info).")
 
 
 def _format_nodes(nodes_list):
@@ -140,6 +149,8 @@ def main():
     try:
         groups = api.cluster.ha.groups.get()
     except Exception as e:
+        if ha_groups_migrated(e):
+            module.fail_json(msg=MIGRATED_MSG, api_error=str(e))
         module.fail_json(msg="Failed to get HA groups: %s" % str(e))
 
     existing = None

@@ -16,6 +16,10 @@ description:
   - Retrieve the list of High Availability groups configured on a Proxmox VE cluster.
   - Returns group, nodes, restricted, nofailback, and type for each group.
   - This is an info module and does not make any changes.
+  - On Proxmox VE 8 and earlier, returns the configured HA groups.
+  - On Proxmox VE 9 and later, once HA groups have been migrated to HA rules, the API refuses to list
+    groups. The module then returns an empty RV(groups) list, sets RV(groups_migrated) to C(true) and
+    emits a warning. Use M(stevefulme1.proxmox.proxmox_ha_rule_info) to read the rules that replaced them.
 author:
   - Steve Fulmer (@stevefulme1)
 options:
@@ -67,6 +71,14 @@ groups:
       restricted: 0
       nofailback: 0
       type: "group"
+groups_migrated:
+  description:
+    - C(true) if the API reported that HA groups were migrated to HA rules (Proxmox VE 9 and later).
+    - RV(groups) is then empty; use M(stevefulme1.proxmox.proxmox_ha_rule_info) instead.
+  returned: always
+  type: bool
+  version_added: "0.3.0"
+  sample: false
 resources:
   description:
     - Deprecated alias of RV(groups), with the same content.
@@ -82,7 +94,10 @@ resources:
       type: "group"
 '''
 
-from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ProxmoxModule
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import (
+    ProxmoxModule,
+    ha_groups_migrated,
+)
 
 
 def main():
@@ -97,15 +112,24 @@ def main():
 
     proxmox = proxmox_module.get_api()
 
+    migrated = False
     try:
-        groups = proxmox.cluster.ha.groups.get()
+        groups = proxmox.cluster.ha.groups.get() or []
     except Exception as e:
-        module.fail_json(
-            msg="Failed to list HA groups: {0}".format(str(e))
+        if not ha_groups_migrated(e):
+            module.fail_json(
+                msg="Failed to list HA groups: {0}".format(str(e))
+            )
+        migrated = True
+        groups = []
+        module.warn(
+            "HA groups were migrated to HA rules in Proxmox VE 9; returning no groups. "
+            "Use stevefulme1.proxmox.proxmox_ha_rule_info instead."
         )
 
     # 'resources' is kept as a deprecated alias of 'groups'.
-    module.exit_json(changed=False, groups=groups, resources=groups)
+    module.exit_json(changed=False, groups=groups, resources=groups,
+                     groups_migrated=migrated)
 
 
 if __name__ == '__main__':

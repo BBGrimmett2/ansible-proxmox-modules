@@ -98,3 +98,14 @@ class ProxmoxModule(object):
             self.module.fail_json(msg="Failed to connect to Proxmox API: %s" % str(e))
 
         return self._api
+
+
+# PVE 9 replaced HA groups with HA rules (/cluster/ha/rules). Once the
+# migration has run, every /cluster/ha/groups call and the 'group' option of
+# HA resources fail with an error that contains this text.
+HA_GROUPS_MIGRATED_MARKER = 'migrated to rules'
+
+
+def ha_groups_migrated(exc):
+    """Return True if an API error says HA groups were migrated to rules (PVE 9+)."""
+    return HA_GROUPS_MIGRATED_MARKER in str(exc)

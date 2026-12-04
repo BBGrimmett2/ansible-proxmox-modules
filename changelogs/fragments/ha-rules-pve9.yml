@@ -1,0 +1,15 @@
+minor_changes:
+  - >-
+    New read-only module ``proxmox_ha_rule_info`` lists the HA rules that replaced HA groups in Proxmox VE 9
+    (``GET /cluster/ha/rules``), with an optional ``type`` filter and an optional ``rule`` to fetch one rule.
+    It returns them in ``rules``.
+  - >-
+    ``proxmox_ha_group_info`` - on Proxmox VE 9, where HA groups have been migrated to HA rules, return an empty
+    ``groups`` list with a warning and the new ``groups_migrated`` flag instead of failing with a raw 500 error.
+bugfixes:
+  - >-
+    ``proxmox_ha_group`` - on Proxmox VE 9, fail with a clear message that HA groups were migrated to HA rules
+    instead of a raw API error.
+  - >-
+    ``proxmox_ha_resource`` - on Proxmox VE 9, fail with a clear message when the ``group`` option is rejected
+    because HA groups were migrated to HA rules.

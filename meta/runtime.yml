@@ -44,6 +44,7 @@ action_groups:
     - proxmox_ha_group_info
     - proxmox_ha_resource
     - proxmox_ha_resource_info
+    - proxmox_ha_rule_info
     - proxmox_lxc_clone
     - proxmox_lxc_config
     - proxmox_lxc_config_info
