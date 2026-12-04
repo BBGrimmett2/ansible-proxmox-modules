@@ -1,0 +1,6 @@
+minor_changes:
+  - >-
+    New read-only modules ``proxmox_storage_content_info`` (list storage volumes such as backup archives),
+    ``proxmox_replication_info`` (list replication jobs, optionally with per-node state),
+    ``proxmox_node_apt_repository_info``, ``proxmox_node_apt_versions_info``, ``proxmox_node_dns_info``
+    and ``proxmox_node_time_info``.
