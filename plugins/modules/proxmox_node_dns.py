@@ -89,7 +89,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             search=dict(type='str'),
@@ -100,11 +100,13 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
 
     try:
-        current = module.proxmox_api.nodes(node).dns.get()
+        current = proxmox.nodes(node).dns.get()
     except Exception as e:
         module.fail_json(msg="Failed to get DNS settings for node '{0}': {1}".format(node, e))
 
@@ -126,8 +128,8 @@ def main():
         module.exit_json(changed=True, dns=current, diff=diff)
 
     try:
-        module.proxmox_api.nodes(node).dns.put(**changes)
-        updated = module.proxmox_api.nodes(node).dns.get()
+        proxmox.nodes(node).dns.put(**changes)
+        updated = proxmox.nodes(node).dns.get()
     except Exception as e:
         module.fail_json(msg="Failed to update DNS settings for node '{0}': {1}".format(node, e))
 

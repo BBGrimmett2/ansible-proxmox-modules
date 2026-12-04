@@ -196,7 +196,7 @@ def _needs_update(current, desired):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -218,13 +218,18 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
 
-    api_path = 'nodes/{0}/qemu/{1}/firewall/options'.format(node, vmid)
+    options_api = proxmox.nodes(node).qemu(vmid).firewall.options
 
-    current = module.proxmox_request('GET', api_path)
+    try:
+        current = options_api.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get firewall options for VM {0}: {1}".format(vmid, e))
     desired = _build_desired(module)
 
     if not desired:
@@ -236,7 +241,10 @@ def main():
     changed = _needs_update(current, desired)
 
     if changed and not module.check_mode:
-        module.proxmox_request('PUT', api_path, data=desired)
+        try:
+            options_api.put(**desired)
+        except Exception as e:
+            module.fail_json(msg="Failed to update firewall options for VM {0}: {1}".format(vmid, e))
 
     msg = (
         "Firewall options updated for VM {0}.".format(vmid)

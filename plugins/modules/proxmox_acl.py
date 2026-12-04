@@ -122,9 +122,12 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 )
 
 
-def _get_current_acls(module):
+def _get_current_acls(module, proxmox):
     """Retrieve all current ACL entries."""
-    return module.proxmox_request('GET', 'access/acl')
+    try:
+        return proxmox.access.acl.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list ACL entries: {0}".format(e))
 
 
 def _acl_exists(acls, path, role, subject_type, subject):
@@ -135,7 +138,7 @@ def _acl_exists(acls, path, role, subject_type, subject):
     return False
 
 
-def _apply_acl(module, path, roles, subjects, propagate, delete=False):
+def _apply_acl(module, proxmox, path, roles, subjects, propagate, delete=False):
     """Apply or remove ACL entries for a set of subjects."""
     for role in roles:
         for subject_type, subject_list in subjects.items():
@@ -150,11 +153,14 @@ def _apply_acl(module, path, roles, subjects, propagate, delete=False):
                 }
                 if delete:
                     data['delete'] = 1
-                module.proxmox_request('PUT', 'access/acl', data=data)
+                try:
+                    proxmox.access.acl.put(**data)
+                except Exception as e:
+                    module.fail_json(msg="Failed to update ACL on '{0}': {1}".format(path, e))
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             path=dict(type='str', required=True),
             roles=dict(type='list', elements='str', required=True),
@@ -170,6 +176,8 @@ def main():
         required_one_of=[['users', 'groups', 'tokens']],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     path = module.params['path']
     roles = module.params['roles']
@@ -192,7 +200,7 @@ def main():
         'tokens': 'ugid',
     }
 
-    current_acls = _get_current_acls(module)
+    current_acls = _get_current_acls(module, proxmox)
     changed = False
 
     if state == 'present':
@@ -204,7 +212,7 @@ def main():
                         changed = True
 
         if changed and not module.check_mode:
-            _apply_acl(module, path, roles, subjects, propagate, delete=False)
+            _apply_acl(module, proxmox, path, roles, subjects, propagate, delete=False)
 
         msg = "ACL entry updated successfully." if changed else "ACL entry already up to date."
 
@@ -217,7 +225,7 @@ def main():
                         changed = True
 
         if changed and not module.check_mode:
-            _apply_acl(module, path, roles, subjects, propagate, delete=True)
+            _apply_acl(module, proxmox, path, roles, subjects, propagate, delete=True)
 
         msg = "ACL entry removed successfully." if changed else "ACL entry does not exist."
 

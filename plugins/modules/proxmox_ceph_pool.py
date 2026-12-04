@@ -119,7 +119,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             name=dict(type='str', required=True),
@@ -134,6 +134,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     name = module.params['name']
@@ -141,7 +143,7 @@ def main():
 
     # Get list of existing pools
     try:
-        pools = module.proxmox_api.nodes(node).ceph.pool.get()
+        pools = proxmox.nodes(node).ceph.pool.get()
     except Exception as e:
         module.fail_json(msg="Failed to list Ceph pools on node '{0}': {1}".format(node, e))
 
@@ -159,7 +161,7 @@ def main():
             module.exit_json(changed=True, name=name)
 
         try:
-            module.proxmox_api.nodes(node).ceph.pool(name).delete()
+            proxmox.nodes(node).ceph.pool(name).delete()
         except Exception as e:
             module.fail_json(
                 msg="Failed to delete Ceph pool '{0}' on node '{1}': {2}".format(name, node, e)
@@ -199,7 +201,7 @@ def main():
             module.exit_json(changed=True, name=name, pool=current)
 
         try:
-            module.proxmox_api.nodes(node).ceph.pool(name).put(**changes)
+            proxmox.nodes(node).ceph.pool(name).put(**changes)
         except Exception as e:
             module.fail_json(
                 msg="Failed to update Ceph pool '{0}' on node '{1}': {2}".format(name, node, e)
@@ -219,7 +221,7 @@ def main():
             create_params['add_storages'] = int(module.params['add_storages'])
 
         try:
-            module.proxmox_api.nodes(node).ceph.pool.post(**create_params)
+            proxmox.nodes(node).ceph.pool.post(**create_params)
         except Exception as e:
             module.fail_json(
                 msg="Failed to create Ceph pool '{0}' on node '{1}': {2}".format(name, node, e)
@@ -227,7 +229,7 @@ def main():
 
     # Fetch updated pool info
     try:
-        pools = module.proxmox_api.nodes(node).ceph.pool.get()
+        pools = proxmox.nodes(node).ceph.pool.get()
         updated = None
         for pool in pools:
             if pool.get('pool_name') == name or pool.get('name') == name:

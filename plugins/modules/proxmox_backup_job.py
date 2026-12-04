@@ -127,7 +127,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             job_id=dict(type='str', required=True),
             vmid=dict(type='str'),
@@ -148,11 +148,12 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     job_id = module.params['job_id']
     state = module.params['state']
 
-    proxmox = module.proxmox_api()
+    proxmox = proxmox_module.get_api()
 
     config_params = [
         'vmid', 'storage', 'dow', 'starttime', 'mode', 'compress',

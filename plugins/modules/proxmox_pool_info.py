@@ -89,7 +89,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -98,10 +98,11 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     poolid = module.params['poolid']
 
-    proxmox = module.proxmox_api()
+    proxmox = proxmox_module.get_api()
 
     if poolid:
         try:

@@ -88,7 +88,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             monid=dict(type='str'),
@@ -97,6 +97,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     monid = module.params.get('monid') or node
@@ -104,7 +106,7 @@ def main():
 
     # Get list of existing monitors
     try:
-        monitors = module.proxmox_api.nodes(node).ceph.mon.get()
+        monitors = proxmox.nodes(node).ceph.mon.get()
     except Exception as e:
         module.fail_json(msg="Failed to list Ceph monitors on node '{0}': {1}".format(node, e))
 
@@ -128,14 +130,14 @@ def main():
             create_params['mon-address'] = module.params['mon_address']
 
         try:
-            module.proxmox_api.nodes(node).ceph.mon.post(**create_params)
+            proxmox.nodes(node).ceph.mon.post(**create_params)
         except Exception as e:
             module.fail_json(
                 msg="Failed to create Ceph monitor '{0}' on node '{1}': {2}".format(monid, node, e)
             )
 
         try:
-            monitors = module.proxmox_api.nodes(node).ceph.mon.get()
+            monitors = proxmox.nodes(node).ceph.mon.get()
         except Exception:
             pass
 
@@ -149,14 +151,14 @@ def main():
         module.exit_json(changed=True, monid=monid, monitors=monitors)
 
     try:
-        module.proxmox_api.nodes(node).ceph.mon(monid).delete()
+        proxmox.nodes(node).ceph.mon(monid).delete()
     except Exception as e:
         module.fail_json(
             msg="Failed to delete Ceph monitor '{0}' on node '{1}': {2}".format(monid, node, e)
         )
 
     try:
-        monitors = module.proxmox_api.nodes(node).ceph.mon.get()
+        monitors = proxmox.nodes(node).ceph.mon.get()
     except Exception:
         monitors = []
 

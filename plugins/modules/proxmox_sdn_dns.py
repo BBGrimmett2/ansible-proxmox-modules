@@ -119,7 +119,7 @@ def _needs_update(current, desired):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             dns=dict(type='str', required=True),
             type=dict(type='str', choices=['powerdns', 'plugin']),
@@ -139,13 +139,18 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     dns = module.params['dns']
     dns_type = module.params['type']
     state = module.params['state']
 
     # Fetch existing DNS integrations
-    existing = module.proxmox_api_call('GET', '/cluster/sdn/dns')
+    try:
+        existing = proxmox.cluster.sdn.dns.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list SDN DNS integrations: {0}".format(e))
 
     current = None
     if existing is not None:
@@ -164,10 +169,10 @@ def main():
             if module.check_mode:
                 module.exit_json(changed=True)
 
-            result = module.proxmox_api_call(
-                'PUT', '/cluster/sdn/dns/{dns}',
-                dns=dns, **desired,
-            )
+            try:
+                result = proxmox.cluster.sdn.dns(dns).put(**desired)
+            except Exception as e:
+                module.fail_json(msg="Failed to update SDN DNS integration '{0}': {1}".format(dns, e))
             module.exit_json(changed=True, dns_info=result)
 
         if module.check_mode:
@@ -176,9 +181,10 @@ def main():
         desired['dns'] = dns
         desired['type'] = dns_type
 
-        result = module.proxmox_api_call(
-            'POST', '/cluster/sdn/dns', **desired,
-        )
+        try:
+            result = proxmox.cluster.sdn.dns.post(**desired)
+        except Exception as e:
+            module.fail_json(msg="Failed to create SDN DNS integration '{0}': {1}".format(dns, e))
         module.exit_json(changed=True, dns_info=result)
 
     else:  # absent
@@ -188,9 +194,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE', '/cluster/sdn/dns/{dns}', dns=dns,
-        )
+        try:
+            proxmox.cluster.sdn.dns(dns).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete SDN DNS integration '{0}': {1}".format(dns, e))
         module.exit_json(changed=True)
 
 

@@ -96,7 +96,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -106,6 +106,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     userid = module.params.get('userid')
     path = module.params.get('path')
@@ -116,9 +118,10 @@ def main():
     if path:
         params['path'] = path
 
-    permissions = module.proxmox_request(
-        'GET', 'access/permissions', params=params,
-    )
+    try:
+        permissions = proxmox.access.permissions.get(**params)
+    except Exception as e:
+        module.fail_json(msg="Failed to get permissions: {0}".format(e))
 
     module.exit_json(changed=False, permissions=permissions)
 

@@ -101,7 +101,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -111,6 +111,7 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     node = module.params['node']
     vmid = module.params['vmid']
@@ -118,7 +119,7 @@ def main():
     description = module.params['description']
     state = module.params['state']
 
-    proxmox = module.proxmox_api()
+    proxmox = proxmox_module.get_api()
 
     try:
         snapshots = proxmox.nodes(node).lxc(vmid).snapshot.get()

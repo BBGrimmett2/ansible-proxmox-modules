@@ -95,7 +95,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             poolid=dict(type='str', required=True),
             comment=dict(type='str'),
@@ -104,13 +104,14 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     poolid = module.params['poolid']
     comment = module.params['comment']
     members = module.params['members']
     state = module.params['state']
 
-    proxmox = module.proxmox_api()
+    proxmox = proxmox_module.get_api()
 
     # Check if pool exists
     pool_exists = False
