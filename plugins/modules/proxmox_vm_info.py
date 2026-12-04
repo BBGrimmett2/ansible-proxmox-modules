@@ -32,17 +32,20 @@ options:
     required: true
   limit:
     description:
-      - Maximum number of results to return.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 100
   offset:
     description:
-      - Number of results to skip for pagination.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 0
   max_results:
     description:
-      - Maximum total results to return.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 1000
 '''

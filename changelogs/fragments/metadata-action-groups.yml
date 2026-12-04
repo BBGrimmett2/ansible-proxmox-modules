@@ -1,0 +1,11 @@
+minor_changes:
+  - >-
+    Add ``action_groups`` to ``meta/runtime.yml``: ``group/stevefulme1.proxmox.proxmox`` for the Proxmox VE modules
+    and ``group/stevefulme1.proxmox.pbs`` for the Proxmox Backup Server modules, so that API credentials can be set
+    once with ``module_defaults``.
+  - proxmox_ha_group_info - return the HA groups under ``groups``.
+deprecated_features:
+  - proxmox_ha_group_info - the ``resources`` return value is deprecated; use ``groups`` instead.
+  - >-
+    proxmox_node_info, proxmox_vm_info, proxmox_storage_status_info - the ``limit``, ``offset`` and ``max_results``
+    options have never had any effect for these single-object modules and are now documented as no-ops.

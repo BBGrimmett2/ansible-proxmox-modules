@@ -26,20 +26,20 @@ options:
     required: true
   limit:
     description:
-      - Maximum number of results to return.
-      - Applied client-side to truncate results.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 100
   offset:
     description:
-      - Number of results to skip before returning.
-      - Applied client-side for pagination.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 0
   max_results:
     description:
-      - Maximum total number of results to return.
-      - Set to 0 for no limit.
+      - Has no effect. This module returns a single object, so there is nothing to page.
+      - Kept only so that existing playbooks keep working; it may be removed in a future release.
     type: int
     default: 1000
 extends_documentation_fragment:

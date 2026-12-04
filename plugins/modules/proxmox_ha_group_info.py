@@ -55,8 +55,22 @@ EXAMPLES = r'''
 '''
 
 RETURN = r'''
-resources:
+groups:
   description: List of HA groups.
+  returned: always
+  type: list
+  elements: dict
+  version_added: "0.3.0"
+  sample:
+    - group: "ha-group1"
+      nodes: "pve1:1,pve2:1,pve3:1"
+      restricted: 0
+      nofailback: 0
+      type: "group"
+resources:
+  description:
+    - Deprecated alias of RV(groups), with the same content.
+    - Use RV(groups) instead; this key will be removed in a future release.
   returned: always
   type: list
   elements: dict
@@ -89,7 +103,8 @@ def main():
             msg="Failed to list HA groups: {0}".format(str(e))
         )
 
-    module.exit_json(changed=False, resources=groups)
+    # 'resources' is kept as a deprecated alias of 'groups'.
+    module.exit_json(changed=False, groups=groups, resources=groups)
 
 
 if __name__ == '__main__':
