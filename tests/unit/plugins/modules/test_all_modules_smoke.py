@@ -2,6 +2,9 @@
 # Copyright: (c) 2026, sfulmer
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 
+from __future__ import absolute_import, division, print_function
+__metaclass__ = type
+
 """Smoke test: run main() of every module with minimal valid arguments.
 
 Guards against modules that crash before doing any real work, for example by
