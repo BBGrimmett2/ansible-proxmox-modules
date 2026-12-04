@@ -70,7 +70,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             timezone=dict(type='str', required=True),
@@ -78,12 +78,14 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     desired_tz = module.params['timezone']
 
     try:
-        current = module.proxmox_api.nodes(node).time.get()
+        current = proxmox.nodes(node).time.get()
     except Exception as e:
         module.fail_json(msg="Failed to get time settings for node '{0}': {1}".format(node, e))
 
@@ -96,8 +98,8 @@ def main():
         module.exit_json(changed=True, timezone=desired_tz)
 
     try:
-        module.proxmox_api.nodes(node).time.put(timezone=desired_tz)
-        updated = module.proxmox_api.nodes(node).time.get()
+        proxmox.nodes(node).time.put(timezone=desired_tz)
+        updated = proxmox.nodes(node).time.get()
     except Exception as e:
         module.fail_json(msg="Failed to update timezone for node '{0}': {1}".format(node, e))
 

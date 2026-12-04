@@ -82,7 +82,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             mgr_id=dict(type='str'),
@@ -94,15 +94,18 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     mgr_id = module.params['mgr_id'] or node
     state = module.params['state']
 
     # List existing manager daemons
-    existing = module.proxmox_api_call(
-        'GET', '/nodes/{node}/ceph/mgr', node=node
-    )
+    try:
+        existing = proxmox.nodes(node).ceph.mgr.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to list Ceph managers on node '{0}': {1}".format(node, e))
 
     current = None
     if existing is not None:
@@ -118,10 +121,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        result = module.proxmox_api_call(
-            'POST', '/nodes/{node}/ceph/mgr/{id}',
-            node=node, id=mgr_id,
-        )
+        try:
+            result = proxmox.nodes(node).ceph.mgr(mgr_id).post()
+        except Exception as e:
+            module.fail_json(msg="Failed to create Ceph manager '{0}': {1}".format(mgr_id, e))
         module.exit_json(changed=True, mgr=result)
 
     else:  # absent
@@ -131,10 +134,10 @@ def main():
         if module.check_mode:
             module.exit_json(changed=True)
 
-        module.proxmox_api_call(
-            'DELETE', '/nodes/{node}/ceph/mgr/{id}',
-            node=node, id=mgr_id,
-        )
+        try:
+            proxmox.nodes(node).ceph.mgr(mgr_id).delete()
+        except Exception as e:
+            module.fail_json(msg="Failed to delete Ceph manager '{0}': {1}".format(mgr_id, e))
         module.exit_json(changed=True)
 
 

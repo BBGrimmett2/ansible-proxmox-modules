@@ -80,7 +80,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             hostname=dict(type='str', required=True),
             password=dict(type='str', required=True, no_log=True),
@@ -89,13 +89,14 @@ def main():
         ),
         supports_check_mode=False,
     )
+    module = proxmox_module.module
 
     hostname = module.params['hostname']
     password = module.params['password']
     fingerprint = module.params.get('fingerprint')
     force = module.params['force']
 
-    api = module.get_api()
+    api = proxmox_module.get_api()
 
     # Check if the node is already in a multi-node cluster
     try:

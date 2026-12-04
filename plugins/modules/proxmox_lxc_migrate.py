@@ -96,7 +96,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
@@ -108,12 +108,13 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
 
     node = module.params['node']
     vmid = module.params['vmid']
     target = module.params['target']
 
-    proxmox = module.proxmox_api()
+    proxmox = proxmox_module.get_api()
 
     # Check current location of the container for idempotency
     try:

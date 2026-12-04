@@ -1,0 +1,10 @@
+bugfixes:
+  - >-
+    Fix 56 modules that used the ``ProxmoxModule`` wrapper as if it were an ``AnsibleModule``
+    (``.params``, ``.check_mode``, ``.exit_json()``, ``.fail_json()``, ``.proxmox_api``,
+    ``.proxmox_api_call()``, ``.proxmox_request()``), which made them crash with ``AttributeError``
+    before connecting to the API. They now use ``proxmox_module.module`` and proxmoxer's chained API
+    via ``proxmox_module.get_api()``, the same pattern as the earlier ``proxmox_replication`` fix.
+    Affected modules include proxmox_node_info, proxmox_vm_list_info, proxmox_lxc_list_info,
+    proxmox_lxc_config_info, proxmox_ha_resource_info, proxmox_ha_group_info, proxmox_backup_job_info,
+    proxmox_backup_info, proxmox_cluster_join_info and proxmox_vm_pending_info.

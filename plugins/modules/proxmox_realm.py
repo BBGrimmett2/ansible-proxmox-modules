@@ -189,10 +189,10 @@ def _build_api_params(module):
     return params
 
 
-def _get_existing_realm(module, realm):
+def _get_existing_realm(proxmox, realm):
     """Retrieve an existing realm or return None."""
     try:
-        return module.proxmox_request('GET', 'access/domains/{0}'.format(realm))
+        return proxmox.access.domains(realm).get()
     except Exception:
         return None
 
@@ -209,7 +209,7 @@ def _needs_update(existing, desired):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             realm=dict(type='str', required=True),
             type=dict(
@@ -237,11 +237,13 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     realm = module.params['realm']
     state = module.params['state']
 
-    existing = _get_existing_realm(module, realm)
+    existing = _get_existing_realm(proxmox, realm)
     changed = False
     msg = ''
 
@@ -252,17 +254,19 @@ def main():
             msg = "Realm '{0}' created successfully.".format(realm)
             if not module.check_mode:
                 api_params['realm'] = realm
-                module.proxmox_request('POST', 'access/domains', data=api_params)
+                try:
+                    proxmox.access.domains.post(**api_params)
+                except Exception as e:
+                    module.fail_json(msg="Failed to create realm '{0}': {1}".format(realm, e))
         else:
             if _needs_update(existing, api_params):
                 changed = True
                 msg = "Realm '{0}' updated successfully.".format(realm)
                 if not module.check_mode:
-                    module.proxmox_request(
-                        'PUT',
-                        'access/domains/{0}'.format(realm),
-                        data=api_params,
-                    )
+                    try:
+                        proxmox.access.domains(realm).put(**api_params)
+                    except Exception as e:
+                        module.fail_json(msg="Failed to update realm '{0}': {1}".format(realm, e))
             else:
                 msg = "Realm '{0}' is already up to date.".format(realm)
     elif state == 'absent':
@@ -270,9 +274,10 @@ def main():
             changed = True
             msg = "Realm '{0}' deleted successfully.".format(realm)
             if not module.check_mode:
-                module.proxmox_request(
-                    'DELETE', 'access/domains/{0}'.format(realm),
-                )
+                try:
+                    proxmox.access.domains(realm).delete()
+                except Exception as e:
+                    module.fail_json(msg="Failed to delete realm '{0}': {1}".format(realm, e))
         else:
             msg = "Realm '{0}' does not exist.".format(realm)
 

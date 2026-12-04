@@ -109,7 +109,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -122,6 +122,8 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
 
@@ -132,7 +134,7 @@ def main():
             params[key] = value
 
     try:
-        result = module.proxmox_api.nodes(node).syslog.get(**params)
+        result = proxmox.nodes(node).syslog.get(**params)
     except Exception as e:
         module.fail_json(msg="Failed to get syslog for node '{0}': {1}".format(node, e))
 

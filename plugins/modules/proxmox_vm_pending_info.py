@@ -90,7 +90,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             limit=dict(type='int', default=100),
             offset=dict(type='int', default=0),
@@ -100,12 +100,16 @@ def main():
         ),
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     node = module.params['node']
     vmid = module.params['vmid']
 
-    api_path = 'nodes/{0}/qemu/{1}/pending'.format(node, vmid)
-    pending = module.proxmox_request('GET', api_path)
+    try:
+        pending = proxmox.nodes(node).qemu(vmid).pending.get()
+    except Exception as e:
+        module.fail_json(msg="Failed to get pending changes for VM {0}: {1}".format(vmid, e))
 
     module.exit_json(
         changed=False,

@@ -117,12 +117,10 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 )
 
 
-def _get_tfa_entries(module, userid):
+def _get_tfa_entries(proxmox, userid):
     """Get existing TFA entries for a user."""
     try:
-        return module.proxmox_request(
-            'GET', 'access/tfa/{0}'.format(userid),
-        )
+        return proxmox.access.tfa(userid).get()
     except Exception:
         return []
 
@@ -138,7 +136,7 @@ def _tfa_type_exists(entries, tfa_type, tfa_id=None):
 
 
 def main():
-    module = ProxmoxModule(
+    proxmox_module = ProxmoxModule(
         argument_spec=dict(
             userid=dict(type='str', required=True),
             tfa_type=dict(
@@ -158,6 +156,8 @@ def main():
         ],
         supports_check_mode=True,
     )
+    module = proxmox_module.module
+    proxmox = proxmox_module.get_api()
 
     userid = module.params['userid']
     tfa_type = module.params['tfa_type']
@@ -166,7 +166,7 @@ def main():
     tfa_id = module.params.get('tfa_id')
     state = module.params['state']
 
-    entries = _get_tfa_entries(module, userid)
+    entries = _get_tfa_entries(proxmox, userid)
     changed = False
     tfa_entry = {}
 
@@ -192,11 +192,10 @@ def main():
                     data['description'] = description
                 if password:
                     data['password'] = password
-                result = module.proxmox_request(
-                    'POST',
-                    'access/tfa/{0}'.format(userid),
-                    data=data,
-                )
+                try:
+                    result = proxmox.access.tfa(userid).post(**data)
+                except Exception as e:
+                    module.fail_json(msg="Failed to create TFA entry for user '{0}': {1}".format(userid, e))
                 if result:
                     tfa_entry = result
             msg = "TFA entry created for user '{0}'.".format(userid)
@@ -205,10 +204,10 @@ def main():
         if _tfa_type_exists(entries, tfa_type, tfa_id):
             changed = True
             if not module.check_mode:
-                module.proxmox_request(
-                    'DELETE',
-                    'access/tfa/{0}/{1}'.format(userid, tfa_id),
-                )
+                try:
+                    proxmox.access.tfa(userid)(tfa_id).delete()
+                except Exception as e:
+                    module.fail_json(msg="Failed to delete TFA entry '{0}' for user '{1}': {2}".format(tfa_id, userid, e))
             msg = "TFA entry '{0}' removed for user '{1}'.".format(
                 tfa_id, userid,
             )
