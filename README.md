@@ -113,7 +113,7 @@ All modules support two authentication methods:
 |--------|-------------|
 | `proxmox_vm_agent` | Execute commands via QEMU guest agent |
 | `proxmox_vm_firewall` | Manage per-VM firewall options |
-| `proxmox_vm_disk` | Manage individual VM disks (resize, move, import) |
+| `proxmox_vm_disk` | Manage individual VM disks (resize, import, and idempotent move that waits for the task) |
 | `proxmox_vm_cloudinit` | Manage cloud-init configuration |
 | `proxmox_tag` | Manage VM/container resource tags |
 
@@ -134,7 +134,7 @@ All modules support two authentication methods:
 | `proxmox_backup_info` | Query backup job configurations |
 | `proxmox_backup_restore` | Restore VMs/containers from backup |
 
-### Cluster & High Availability (10)
+### Cluster & High Availability (13)
 
 | Module | Description |
 |--------|-------------|
@@ -148,7 +148,9 @@ All modules support two authentication methods:
 | `proxmox_cluster_log_info` | Query cluster logs |
 | `proxmox_ha_group` | Manage HA groups with node priorities (PVE 8 and earlier) |
 | `proxmox_ha_resource` | Manage HA resource assignments and state |
+| `proxmox_ha_rule` | Manage HA rules (node-affinity, resource-affinity; PVE 9 and later) |
 | `proxmox_ha_rule_info` | List HA rules (node-affinity, resource-affinity; PVE 9 and later) |
+| `proxmox_ha_status_info` | Query HA manager status (quorum, CRM master, LRMs, resource states) |
 
 ### Ceph (7)
 
@@ -182,7 +184,7 @@ All modules support two authentication methods:
 | `proxmox_tfa` | Manage two-factor authentication |
 | `proxmox_permission_info` | Query effective permissions |
 
-### Node Management (14)
+### Node Management (18)
 
 | Module | Description |
 |--------|-------------|
@@ -197,8 +199,10 @@ All modules support two authentication methods:
 | `proxmox_node_service` | Manage node services (start/stop/restart) |
 | `proxmox_node_disks_info` | Query available physical disks |
 | `proxmox_node_disk_init` | Initialize disks (GPT wipe) |
+| `proxmox_node_disk_wipe` | Wipe one disk after serial and usage checks |
 | `proxmox_node_lvm` | Manage LVM volume groups |
 | `proxmox_node_zfs` | Manage ZFS pools |
+| `proxmox_node_zfs_info` | Query ZFS pools, vdev layout and error counters |
 | `proxmox_node_certs_info` | Query node certificate details |
 | `proxmox_node_subscription` | Manage node subscription keys |
 | `proxmox_node_wake_on_lan` | Trigger Wake-on-LAN for nodes |

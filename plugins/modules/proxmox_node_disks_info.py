@@ -24,6 +24,18 @@ options:
     description:
       - Filter disks by type (e.g. C(ssd), C(hdd), C(nvme)).
     type: str
+  include_partitions:
+    description:
+      - Also list partitions (the API's C(include-partitions)).
+      - Partition entries have C(type=partition), C(parent) (the disk's device path), C(used) and C(mounted).
+    type: bool
+    default: false
+  skipsmart:
+    description:
+      - Skip the SMART health check (the API's C(skipsmart)). Faster, and doesn't wake disks;
+        C(health) is then not reported.
+    type: bool
+    default: false
   limit:
     description:
       - Maximum number of results to return.
@@ -63,6 +75,16 @@ EXAMPLES = r'''
     node: pve1
     type: ssd
   register: ssd_info
+
+- name: List disks with their partitions, without SMART
+  stevefulme1.proxmox.proxmox_node_disks_info:
+    api_host: pve1.example.com
+    api_user: root@pam
+    api_password: secret
+    node: pve1
+    include_partitions: true
+    skipsmart: true
+  register: disk_info
 '''
 
 RETURN = r'''
@@ -90,6 +112,8 @@ def main():
         max_results=dict(type='int', default=1000),
         node=dict(type='str', required=True),
         type=dict(type='str'),
+        include_partitions=dict(type='bool', default=False),
+        skipsmart=dict(type='bool', default=False),
     )
 
     proxmox = ProxmoxModule(
@@ -106,6 +130,10 @@ def main():
         get_params = {}
         if params.get('type'):
             get_params['type'] = params['type']
+        if params['include_partitions']:
+            get_params['include-partitions'] = 1
+        if params['skipsmart']:
+            get_params['skipsmart'] = 1
         disks = api.nodes(node).disks.list.get(**get_params)
     except Exception as e:
         module.fail_json(

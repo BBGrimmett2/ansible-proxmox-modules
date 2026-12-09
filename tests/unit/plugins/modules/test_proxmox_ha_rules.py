@@ -40,9 +40,6 @@ def api(monkeypatch):
     api = MagicMock()
     from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ProxmoxModule
     monkeypatch.setattr(ProxmoxModule, 'get_api', lambda self: api)
-    # proxmox_ha_resource builds its own client rather than using ProxmoxModule.
-    monkeypatch.setattr(_load('proxmox_ha_resource'), 'ProxmoxAPI', lambda **kw: api, raising=False)
-    monkeypatch.setattr(_load('proxmox_ha_resource'), 'HAS_PROXMOXER', True)
     return api
 
 
