@@ -100,6 +100,13 @@ def mock_proxmox_api():
 def _reset_ansible_args(monkeypatch):
     """Ensure each test starts with a clean AnsibleModule args state."""
     monkeypatch.delenv("MODULE_COMPLEX_ARGS", raising=False)
+    # module.warn() and module.deprecate() collect into process-wide state, so a
+    # warning from one test would otherwise show up in the next test's result.
+    from ansible.module_utils.common import warnings as _warnings
+    for _name in ("_global_warnings", "_global_deprecations"):
+        _store = getattr(_warnings, _name, None)
+        if hasattr(_store, "clear"):
+            _store.clear()
 
 
 def set_module_args(args):

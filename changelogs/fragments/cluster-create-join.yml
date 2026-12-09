@@ -1,0 +1,23 @@
+minor_changes:
+  - >-
+    New module ``proxmox_cluster`` creates a cluster on a standalone node (``POST /cluster/config``) with
+    ``cluster_name``, Corosync ``links``, ``nodeid`` and ``votes``. It waits for the creation task, reports no
+    change when the node is already in a cluster with that name, and fails without changing anything when the
+    name, ``link0`` or ``nodeid`` differ. Supports check mode.
+  - >-
+    New read-only module ``proxmox_cluster_config_info`` returns the Corosync node list
+    (``GET /cluster/config/nodes``) and totem settings (``GET /cluster/config/totem``). On a standalone node it
+    returns empty results.
+breaking_changes:
+  - >-
+    ``proxmox_cluster_join`` - ``fingerprint`` and ``links`` (with ``link0``) are now required. ``cluster_status``
+    now holds the status after the join; the status before it moved to ``cluster_status_before``.
+bugfixes:
+  - >-
+    ``proxmox_cluster_join`` - call ``POST /cluster/config/join`` instead of the nonexistent ``/cluster/join``,
+    so joining works at all.
+  - >-
+    ``proxmox_cluster_join`` - add ``links``, ``nodeid``, ``votes``, ``cluster_name`` and ``timeout``; wait until
+    the node is back as a cluster member, tolerating the API outage the join causes; report no change when the
+    node is already a member of the cluster of ``hostname``; fail when it is in another cluster unless
+    ``force=true``, which no longer skips the membership check. Supports check mode.

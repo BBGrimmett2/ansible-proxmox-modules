@@ -134,10 +134,13 @@ All modules support two authentication methods:
 | `proxmox_backup_info` | Query backup job configurations |
 | `proxmox_backup_restore` | Restore VMs/containers from backup |
 
-### Cluster & High Availability (7)
+### Cluster & High Availability (10)
 
 | Module | Description |
 |--------|-------------|
+| `proxmox_cluster` | Create a cluster on a node |
+| `proxmox_cluster_join` | Join a node to an existing cluster |
+| `proxmox_cluster_config_info` | Read the Corosync node list and totem settings |
 | `proxmox_cluster_info` | Retrieve cluster status, nodes, and resources |
 | `proxmox_cluster_options` | Manage cluster-wide datacenter options |
 | `proxmox_cluster_join_info` | Get cluster join information |

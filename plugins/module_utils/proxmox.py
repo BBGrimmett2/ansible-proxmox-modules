@@ -79,6 +79,26 @@ class ProxmoxModule(object):
         if self._api is not None:
             return self._api
 
+        try:
+            self._api = self.connect()
+        except Exception as e:
+            self.module.fail_json(msg="Failed to connect to Proxmox API: %s" % str(e))
+
+        return self._api
+
+    def reconnect(self):
+        """Drop the cached client and open a new one; raise on failure.
+
+        For callers that poll through an expected outage (for example a
+        cluster join restarting pve-cluster and pveproxy), where a failed
+        connection is retried rather than fatal.
+        """
+        self._api = None
+        self._api = self.connect()
+        return self._api
+
+    def connect(self):
+        """Open a new ProxmoxAPI client from the module parameters; raise on failure."""
         params = self.module.params
         auth_args = dict(
             host=params['api_host'],
@@ -92,12 +112,7 @@ class ProxmoxModule(object):
         elif params.get('api_password'):
             auth_args['password'] = params['api_password']
 
-        try:
-            self._api = ProxmoxAPI(**auth_args)
-        except Exception as e:
-            self.module.fail_json(msg="Failed to connect to Proxmox API: %s" % str(e))
-
-        return self._api
+        return ProxmoxAPI(**auth_args)
 
 
 # PVE 9 replaced HA groups with HA rules (/cluster/ha/rules). Once the
