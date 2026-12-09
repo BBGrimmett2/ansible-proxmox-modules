@@ -25,6 +25,8 @@ action_groups:
     - proxmox_ceph_pool_info
     - proxmox_certificate
     - proxmox_certificate_info
+    - proxmox_cluster
+    - proxmox_cluster_config_info
     - proxmox_cluster_info
     - proxmox_cluster_join
     - proxmox_cluster_join_info
