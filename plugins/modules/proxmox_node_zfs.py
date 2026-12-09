@@ -14,6 +14,10 @@ version_added: "1.0.0"
 description:
   - Create or destroy ZFS pools on Proxmox VE nodes via the
     C(/nodes/{node}/disks/zfs) API endpoint.
+  - When a pool with the requested name exists, the module compares its layout with O(raidlevel)
+    and O(devices) and fails, without changing anything, when they differ. Devices match the pool's
+    vdevs by device name, by-id link or a partition of either, as C(zpool status) shows them.
+  - The module fails when the pool list can't be read, instead of trying to create the pool.
 options:
   node:
     description: Target Proxmox VE node name.
@@ -49,6 +53,16 @@ options:
       - Whether to automatically add the pool as a Proxmox storage.
     type: bool
     default: true
+  wait:
+    description:
+      - Wait for the create or destroy task until O(timeout), and fail with the task's exit status
+        and log tail if it doesn't end OK.
+    type: bool
+    default: false
+  timeout:
+    description: Seconds to wait with O(wait).
+    type: int
+    default: 600
   state:
     description:
       - Whether the ZFS pool should be present or absent.
@@ -107,21 +121,25 @@ upid:
   description: The task UPID returned by the API.
   returned: when created or destroyed, not check_mode
   type: str
+task:
+  description: The final status of the task.
+  returned: when created or destroyed with O(wait=true)
+  type: dict
+raidlevel:
+  description: The RAID level of the existing pool, as derived from its vdev tree.
+  returned: when the pool existed
+  type: str
+  sample: mirror
+devices:
+  description: The leaf devices of the existing pool's data vdevs, as C(zpool status) names them.
+  returned: when the pool existed
+  type: list
+  elements: str
 '''
 
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils import _cluster as cl
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils import _zfs as zfs
 from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ProxmoxModule
-
-
-def pool_exists(api, node, name):
-    """Check if a ZFS pool already exists."""
-    try:
-        pools = api.nodes(node).disks.zfs.get()
-        for pool in pools:
-            if pool.get('name', '') == name:
-                return True
-    except Exception:
-        pass
-    return False
 
 
 def main():
@@ -135,6 +153,8 @@ def main():
         compression=dict(type='str',
                          choices=['on', 'off', 'gzip', 'lz4', 'lzjb', 'zle', 'zstd']),
         add_storage=dict(type='bool', default=True),
+        wait=dict(type='bool', default=False),
+        timeout=dict(type='int', default=600),
         state=dict(type='str', default='present', choices=['present', 'absent']),
     )
 
@@ -153,7 +173,16 @@ def main():
 
     api = proxmox.get_api()
     result = dict(name=name)
-    exists = pool_exists(api, node, name)
+    try:
+        pools = zfs.list_pools(api, node)
+    except Exception as e:
+        module.fail_json(msg="Failed to list ZFS pools on node '%s': %s" % (node, str(e)), **result)
+    exists = any(p.get('name') == name for p in pools)
+
+    def wait(upid, what):
+        if params['wait']:
+            extra = dict((k, v) for k, v in result.items() if k != 'upid')
+            result['task'] = cl.wait_for_task(proxmox, upid, params['timeout'], what, **extra)
 
     if state == 'absent':
         if not exists:
@@ -167,10 +196,31 @@ def main():
                 module.fail_json(
                     msg="Failed to destroy ZFS pool '%s' on node '%s': %s"
                     % (name, node, str(e)))
+            wait(upid, 'ZFS pool destroy')
         module.exit_json(changed=changed, **result)
 
     # state == present
     if exists:
+        try:
+            detail = zfs.pool_detail(api, node, name)
+            disks = api.nodes(node).disks.list.get() or []
+        except Exception as e:
+            module.fail_json(msg="Failed to read ZFS pool '%s' on node '%s': %s" % (name, node, str(e)), **result)
+        raidlevel, leaves = zfs.layout(detail)
+        result.update(raidlevel=raidlevel, devices=leaves)
+        problems = []
+        if raidlevel != params['raidlevel']:
+            problems.append("raidlevel is '{0}', not '{1}'".format(raidlevel, params['raidlevel']))
+        missing, extra = zfs.match_devices(params['devices'], leaves, disks)
+        if missing:
+            problems.append('requested devices not in the pool: {0}'.format(', '.join(missing)))
+        if extra:
+            problems.append('pool devices not requested: {0}'.format(', '.join(extra)))
+        if problems:
+            module.fail_json(
+                msg="ZFS pool '{0}' on node '{1}' exists with a different layout: {2}. Nothing was changed.".format(
+                    name, node, '; '.join(problems)),
+                **result)
         module.exit_json(changed=False, **result)
 
     changed = True
@@ -192,6 +242,7 @@ def main():
             module.fail_json(
                 msg="Failed to create ZFS pool '%s' on node '%s': %s"
                 % (name, node, str(e)))
+        wait(upid, 'ZFS pool create')
 
     module.exit_json(changed=changed, **result)
 

@@ -142,3 +142,96 @@ class TestErrors:
         result = run_module({'schedule': '*/30'})
         assert result['failed']
         assert 'permission denied' in result['msg']
+
+
+# --- H-022 ------------------------------------------------------------------
+# GET /cluster/replication on PVE 9 lists jobs with id, type, guest, jobnum,
+# target, schedule (omitted when it is the default), rate as a number,
+# comment, disable and digest.
+
+JOB = {'id': '100-0', 'type': 'local', 'guest': 100, 'jobnum': 0, 'target': 'pve2', 'schedule': '*/5',
+       'rate': 10, 'comment': 'web', 'digest': '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432'}
+
+
+class TestH022:
+    def test_float_rate_matches_integer(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'rate': 10.0})
+        assert not result['changed']
+        api.cluster.replication.return_value.put.assert_not_called()
+
+    def test_rate_change(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'rate': 12.5})
+        assert result['changed']
+        api.cluster.replication.return_value.put.assert_called_once_with(rate=12.5, digest=JOB['digest'])
+        assert result['diff']['before']['rate'] == 10.0
+        assert result['diff']['after']['rate'] == 12.5
+
+    def test_omitted_schedule_keeps_existing(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({})
+        assert not result['changed']
+        api.cluster.replication.return_value.put.assert_not_called()
+
+    def test_missing_schedule_is_default(self, api, run_module):
+        job = dict(JOB)
+        del job['schedule']
+        api.cluster.replication.get.return_value = [job]
+        result = run_module({'schedule': '*/15'})
+        assert not result['changed']
+
+    def test_create_applies_default_schedule(self, api, run_module):
+        result = run_module({'rate': 50.0})
+        assert result['changed']
+        api.cluster.replication.post.assert_called_once_with(
+            id='100-0', type='local', target='pve2', schedule='*/15', rate=50)
+
+    def test_target_change_fails_without_sending(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'target': 'pve3'})
+        assert result['failed']
+        assert "can't change the target" in result['msg']
+        api.cluster.replication.return_value.put.assert_not_called()
+
+    def test_update_does_not_send_target(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        run_module({'schedule': '*/30'})
+        api.cluster.replication.return_value.put.assert_called_once_with(schedule='*/30', digest=JOB['digest'])
+
+    def test_clear_rate_and_comment(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'rate': 0, 'comment': ''})
+        assert result['changed']
+        api.cluster.replication.return_value.put.assert_called_once_with(delete='rate,comment',
+                                                                         digest=JOB['digest'])
+        assert result['diff']['after']['rate'] is None
+        assert result['diff']['after']['comment'] == ''
+
+    def test_clear_when_already_clear_is_no_change(self, api, run_module):
+        api.cluster.replication.get.return_value = [{'id': '100-0', 'target': 'pve2', 'type': 'local'}]
+        result = run_module({'rate': 0, 'comment': ''})
+        assert not result['changed']
+
+    def test_disable_missing_means_false(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'disable': False})
+        assert not result['changed']
+
+    def test_rate_below_minimum_fails(self, api, run_module):
+        result = run_module({'rate': 0.5})
+        assert result['failed']
+        api.cluster.replication.post.assert_not_called()
+
+    def test_check_mode_update_does_not_write(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'rate': 0}, check_mode=True)
+        assert result['changed']
+        api.cluster.replication.return_value.put.assert_not_called()
+
+    def test_delete_without_remove_job_sends_no_keep(self, api, run_module):
+        api.cluster.replication.get.return_value = [dict(JOB)]
+        result = run_module({'state': 'absent'})
+        assert result['changed']
+        api.cluster.replication.return_value.delete.assert_called_once_with()
+        assert result['diff']['after'] == {}

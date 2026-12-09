@@ -1,0 +1,57 @@
+minor_changes:
+  - >-
+    New module ``proxmox_ha_rule`` creates, changes and removes PVE 9 HA rules (``/cluster/ha/rules``). It
+    compares ``resources`` and ``nodes`` (with priorities) as sets, fails on a type change, sends the rule's
+    ``digest`` on update, uses the API's ``delete`` only for a comment cleared with an empty string, supports
+    check mode and returns the rule before and after (H-016).
+  - >-
+    New module ``proxmox_node_disk_wipe`` wipes one whole disk (``PUT /nodes/{node}/disks/wipedisk``) and waits
+    for the task. ``serial`` must match the API's disk list, ``/dev/disk/by-id/`` paths are resolved, mounted and
+    root disks are always refused, and every usage found must be named in ``expected_usage``. An unused disk
+    reports no change (H-017).
+  - >-
+    New read-only module ``proxmox_ha_status_info`` returns ``/cluster/ha/status/current`` and
+    ``/cluster/ha/status/manager_status`` with per-service and per-LRM summaries; empty results when HA isn't
+    configured (H-021).
+  - >-
+    New read-only module ``proxmox_node_zfs_info`` lists a node's ZFS pools and, with ``name``, returns the pool
+    detail with a flat vdev list, error totals, RAID level and devices (H-023).
+  - >-
+    ``proxmox_storage`` - add ``sparse``, ``blocksize`` and ``mountpoint`` and return a ``diff`` (H-019).
+  - >-
+    ``proxmox_ha_resource`` - add ``failback`` (PVE 9), ``wait`` and ``timeout`` (wait until the HA manager reports
+    the requested state), and return ``resource`` and ``diff``. An empty ``comment`` removes it (H-020).
+  - >-
+    ``proxmox_node_zfs`` - add ``wait`` and ``timeout`` for the create and destroy tasks (H-023).
+  - >-
+    ``proxmox_node_disks_info`` - add ``include_partitions`` and ``skipsmart`` (H-024).
+  - >-
+    ``proxmox_replication`` - ``rate: 0`` and ``comment: ''`` remove the rate limit and comment; return a ``diff``
+    (H-022).
+breaking_changes:
+  - >-
+    ``proxmox_replication`` - ``schedule`` no longer defaults to ``*/15``. When unset, an existing job keeps its
+    schedule; a new job still gets ``*/15`` (H-022).
+  - >-
+    ``proxmox_storage`` - setting ``shared`` for a ``zfspool`` storage now fails before calling the API; Proxmox VE
+    doesn't accept ``shared`` for that type (H-019).
+  - >-
+    ``proxmox_node_zfs`` - an existing pool whose RAID level or devices differ from the request now fails instead
+    of reporting no change (H-023).
+bugfixes:
+  - >-
+    ``proxmox_vm_disk`` - ``action: move`` reads the VM config first and reports no change when the disk is already
+    on the target storage (also in check mode); passes ``format``, ``bwlimit`` and ``digest``; waits for the task and
+    fails with its exit status and log tail; and returns ``old_volume``, ``new_volume`` and ``unused_key``.
+    ``delete`` defaults to false (H-018).
+  - >-
+    ``proxmox_storage`` - compare ``content`` and ``nodes`` as sets, so the API's order is never a change, and read
+    ``0`` and ``'0'`` booleans as false (H-019).
+  - >-
+    ``proxmox_ha_resource`` - treat values the API omits as the Proxmox VE defaults, so a resource at the defaults
+    converges; fail on API read errors instead of trying to create the resource (H-020).
+  - >-
+    ``proxmox_replication`` - compare ``rate`` as a number (``10.0`` matches ``10``); fail clearly when ``target``
+    differs, since Proxmox VE can't change it, instead of sending it (H-022).
+  - >-
+    ``proxmox_node_zfs`` - fail when the pool list can't be read, instead of trying to create the pool (H-023).

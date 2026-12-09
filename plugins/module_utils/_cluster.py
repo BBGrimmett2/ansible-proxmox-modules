@@ -8,11 +8,13 @@ __metaclass__ = type
 DOCUMENTATION = r"""
 ---
 module_utils: _cluster
-short_description: Helpers for the Proxmox VE cluster create and join modules
+short_description: Helpers for cluster and task-waiting Proxmox VE modules
 description:
   - Validates cluster names and Corosync link options, reads C(/cluster/status)
     and C(/cluster/config/nodes), and waits for cluster tasks while tolerating
     the API outages that creating or joining a cluster causes.
+  - Also waits for any task UPID (wait_for_task) and parses PVE list and
+    boolean values for modules that compare API state.
 author:
   - Steve Fulmer (@stevefulme1)
 """
@@ -262,3 +264,52 @@ def task_status_probe(upid):
             return None
         return status
     return probe
+
+
+def wait_for_task(proxmox_module, upid, timeout, what, **fail_extra):
+    """Wait until a task stops; fail the module unless it ended OK.
+
+    what names the task in messages (for example 'disk move'). On a timeout or
+    a failed task the module fails with the UPID, the exit status and the tail
+    of the task log; fail_extra is added to that result. Returns the final
+    task status.
+    """
+    module = proxmox_module.module
+    extra = dict(fail_extra)
+    extra['upid'] = upid
+    try:
+        probe = task_status_probe(upid)
+    except ValueError as e:
+        module.fail_json(msg='The {0} did not return a task id: {1}'.format(what, e), **extra)
+    task, last_error = poll(proxmox_module, _now() + timeout, probe)
+    if task is None:
+        module.fail_json(
+            msg='Timed out after {0}s waiting for the {1} task {2}{3}'.format(
+                timeout, what, upid, ': {0}'.format(last_error) if last_error else '.'),
+            log=task_log_tail(proxmox_module, upid), **extra)
+    if task.get('exitstatus') != 'OK':
+        extra['task'] = task
+        module.fail_json(
+            msg='The {0} task {1} failed: {2}'.format(what, upid, task.get('exitstatus', 'unknown')),
+            log=task_log_tail(proxmox_module, upid), **extra)
+    return task
+
+
+def split_list(value):
+    """A PVE comma (or space/semicolon) separated list as a list of non-empty strings."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        items = value
+    else:
+        items = re.split(r'[,;\s]+', str(value))
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def pve_bool(value, default=False):
+    """PVE boolean values (1, '1', 0, 'true', ...) as bool; None gives default."""
+    if value is None or value == '':
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ('1', 'true', 'yes', 'on')

@@ -46,7 +46,9 @@ action_groups:
     - proxmox_ha_group_info
     - proxmox_ha_resource
     - proxmox_ha_resource_info
+    - proxmox_ha_rule
     - proxmox_ha_rule_info
+    - proxmox_ha_status_info
     - proxmox_lxc_clone
     - proxmox_lxc_config
     - proxmox_lxc_config_info
@@ -62,6 +64,7 @@ action_groups:
     - proxmox_node_apt_versions_info
     - proxmox_node_certs_info
     - proxmox_node_disk_init
+    - proxmox_node_disk_wipe
     - proxmox_node_disks_info
     - proxmox_node_dns
     - proxmox_node_dns_info
@@ -78,6 +81,7 @@ action_groups:
     - proxmox_node_time_info
     - proxmox_node_wake_on_lan
     - proxmox_node_zfs
+    - proxmox_node_zfs_info
     - proxmox_notification_endpoint
     - proxmox_notification_matcher
     - proxmox_permission_info

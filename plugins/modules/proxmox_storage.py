@@ -14,6 +14,7 @@ description:
   - Create, update, or remove storage definitions in Proxmox VE.
   - Supports LVM, ZFS, NFS, CIFS, iSCSI, Ceph RBD, CephFS, Directory, GlusterFS, and PBS storage types.
   - Uses the C(/storage) API endpoint.
+  - O(content) and O(nodes) are compared as sets, so the order the API returns them in is never a change.
 version_added: "1.0.0"
 author:
   - Steve Fulmer (@stevefulme1)
@@ -62,8 +63,26 @@ options:
     elements: str
   shared:
     description:
-      - Whether the storage is shared across nodes.
+      - Whether the storage is shared across nodes, that is, every node sees the same data.
+      - Not valid for C(zfspool). Proxmox VE doesn't accept C(shared) for C(zfspool) storage (it is
+        not one of the type's options); a C(zfspool) storage is local to each node that has a pool of
+        that name. Use O(nodes) to say which nodes have the pool. The module fails before calling the
+        API when C(shared) is set for C(zfspool).
+      - Network types such as C(nfs), C(cifs), C(rbd), C(cephfs) and C(pbs) are always shared.
     type: bool
+  sparse:
+    description:
+      - For C(zfspool), whether new zvols are thin provisioned. Proxmox VE's default is C(false).
+    type: bool
+  blocksize:
+    description:
+      - For C(zfspool), the block size of new zvols (C(volblocksize)), for example C(16k).
+      - Only affects zvols created after the change.
+    type: str
+  mountpoint:
+    description:
+      - For C(zfspool), the mount point of the pool or dataset, when it isn't C(/<pool>).
+    type: str
   disable:
     description:
       - Whether the storage is disabled.
@@ -104,6 +123,19 @@ EXAMPLES = r'''
       - iso
     state: present
 
+- name: Thin-provisioned ZFS pool storage on two nodes
+  stevefulme1.proxmox.proxmox_storage:
+    api_host: proxmox.example.com
+    api_user: root@pam
+    api_password: secret
+    storage: local-zfs
+    type: zfspool
+    pool: rpool/data
+    content: [images, rootdir]
+    nodes: [pve1, pve2]
+    sparse: true
+    blocksize: 16k
+
 - name: Remove a storage definition
   stevefulme1.proxmox.proxmox_storage:
     api_host: proxmox.example.com
@@ -119,8 +151,18 @@ storage:
   returned: success
   type: str
   sample: "nfs-backup"
+diff:
+  description:
+    - The managed options before and after the run. O(content) and O(nodes) are sorted lists.
+    - Only options given to the module are listed.
+  returned: success
+  type: dict
+  sample:
+    before: {"content": ["images", "rootdir"], "sparse": false}
+    after: {"content": ["images", "rootdir"], "sparse": true}
 '''
 
+from ansible_collections.stevefulme1.proxmox.plugins.module_utils import _cluster as cl
 from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import ProxmoxModule
 
 
@@ -130,6 +172,25 @@ def get_storage(api, storage_id):
         return api.storage(storage_id).get()
     except Exception:
         return None
+
+
+SCALAR_KEYS = ['path', 'server', 'export', 'volume', 'pool', 'blocksize', 'mountpoint']
+BOOL_KEYS = ['shared', 'disable', 'sparse']
+SET_KEYS = ['content', 'nodes']
+
+
+def current_values(existing, keys):
+    """The managed options of an existing storage, in the module's comparable form."""
+    values = {}
+    for key in keys:
+        value = existing.get(key)
+        if key in BOOL_KEYS:
+            values[key] = cl.pve_bool(value)
+        elif key in SET_KEYS:
+            values[key] = sorted(set(cl.split_list(value)))
+        else:
+            values[key] = None if value is None else str(value)
+    return values
 
 
 def main():
@@ -145,6 +206,9 @@ def main():
         nodes=dict(type='list', elements='str'),
         shared=dict(type='bool'),
         disable=dict(type='bool'),
+        sparse=dict(type='bool'),
+        blocksize=dict(type='str'),
+        mountpoint=dict(type='str'),
         state=dict(type='str', default='present', choices=['present', 'absent']),
     )
 
@@ -175,47 +239,56 @@ def main():
         module.exit_json(changed=changed, **result)
 
     # state == present
-    # Build the desired parameters
-    config_keys = ['path', 'server', 'export', 'volume', 'pool', 'shared', 'disable']
+    storage_type = (existing or {}).get('type') or params['type']
+    if storage_type == 'zfspool' and params['shared'] is not None:
+        module.fail_json(msg="shared is not valid for zfspool storage: Proxmox VE doesn't accept it for that "
+                             "type. A zfspool storage is local to each node; use nodes to list the nodes that "
+                             "have the pool.", **result)
+
     desired = {}
-    for key in config_keys:
+    for key in SCALAR_KEYS + BOOL_KEYS:
         if params.get(key) is not None:
             desired[key] = params[key]
+    for key in SET_KEYS:
+        if params.get(key) is not None:
+            desired[key] = sorted(set(v.strip() for v in params[key] if v and v.strip()))
 
-    if params.get('content') is not None:
-        desired['content'] = ','.join(params['content'])
-    if params.get('nodes') is not None:
-        desired['nodes'] = ','.join(params['nodes'])
+    def api_value(key, value):
+        if key in BOOL_KEYS:
+            return int(value)
+        if key in SET_KEYS:
+            return ','.join(value)
+        return value
 
     if existing is None:
-        # Create
         changed = True
+        result['diff'] = dict(before={}, after=desired)
         if not module.check_mode:
             create_params = dict(storage=storage_id, type=params['type'])
-            create_params.update(desired)
+            for key, value in desired.items():
+                create_params[key] = api_value(key, value)
             try:
                 api.storage.post(**create_params)
             except Exception as e:
                 module.fail_json(msg="Failed to create storage '%s': %s" % (storage_id, str(e)))
-    else:
-        # Update - check for differences
-        update_params = {}
-        for key, value in desired.items():
-            current_val = existing.get(key)
-            if isinstance(value, bool):
-                current_bool = bool(current_val) if current_val is not None else False
-                if current_bool != value:
-                    update_params[key] = int(value)
-            elif str(current_val or '') != str(value):
-                update_params[key] = value
+        module.exit_json(changed=changed, **result)
 
-        if update_params:
-            changed = True
-            if not module.check_mode:
-                try:
-                    api.storage(storage_id).put(**update_params)
-                except Exception as e:
-                    module.fail_json(msg="Failed to update storage '%s': %s" % (storage_id, str(e)))
+    before = current_values(existing, desired.keys())
+    update_params = {}
+    for key, value in desired.items():
+        if before[key] != (value if key in BOOL_KEYS + SET_KEYS else str(value)):
+            update_params[key] = api_value(key, value)
+    after = dict(before)
+    after.update(desired)
+    result['diff'] = dict(before=before, after=after)
+
+    if update_params:
+        changed = True
+        if not module.check_mode:
+            try:
+                api.storage(storage_id).put(**update_params)
+            except Exception as e:
+                module.fail_json(msg="Failed to update storage '%s': %s" % (storage_id, str(e)))
 
     module.exit_json(changed=changed, **result)
 
