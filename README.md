@@ -91,7 +91,7 @@ All modules support two authentication methods:
 |--------|-------------|
 | `proxmox_storage` | Manage storage definitions (LVM, ZFS, NFS, CIFS, iSCSI, Ceph, PBS, etc.) |
 | `proxmox_storage_info` | List/query storage configurations |
-| `proxmox_storage_content` | Upload/delete disk images, ISOs, and templates |
+| `proxmox_storage_content` | Allocate/upload/delete disk images, ISOs, and templates |
 | `proxmox_storage_status_info` | Query storage usage and health per node |
 
 ### VM Lifecycle (8)

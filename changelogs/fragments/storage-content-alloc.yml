@@ -1,0 +1,17 @@
+minor_changes:
+  - >-
+    ``proxmox_storage_content`` - add ``size``, ``vmid`` and ``format`` to allocate an empty ``images`` or ``rootdir``
+    volume (``POST /nodes/{node}/storage/{storage}/content``, the API equivalent of ``pvesm alloc``). A repeat call
+    reports no change; a size, format or owner mismatch fails. Add ``volid``, ``force`` and ``timeout``. Check mode
+    reports the volume ID that would be created or deleted (H-025).
+bugfixes:
+  - >-
+    ``proxmox_storage_content`` - match content by exact volume ID instead of a substring of it, so a partial
+    ``filename`` with ``state=absent`` can no longer delete a different volume (H-025).
+  - >-
+    ``proxmox_storage_content`` - fail when the storage content can't be listed instead of reporting no change
+    (H-025).
+  - >-
+    ``proxmox_storage_content`` - wait for the delete and upload tasks, fail on a failed task with the task log
+    tail, and check that a deleted volume is gone. Refuse to delete a volume a guest configuration references
+    unless ``force=true`` (H-025).
