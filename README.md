@@ -113,7 +113,7 @@ All modules support two authentication methods:
 |--------|-------------|
 | `proxmox_vm_agent` | Execute commands via QEMU guest agent |
 | `proxmox_vm_firewall` | Manage per-VM firewall options |
-| `proxmox_vm_disk` | Manage individual VM disks (resize, import, and idempotent move that waits for the task) |
+| `proxmox_vm_disk` | Manage individual VM disks (resize, import, idempotent move that waits for the task, and unused disk removal) |
 | `proxmox_vm_cloudinit` | Manage cloud-init configuration |
 | `proxmox_tag` | Manage VM/container resource tags |
 
