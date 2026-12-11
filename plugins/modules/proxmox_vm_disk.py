@@ -12,7 +12,7 @@ DOCUMENTATION = r'''
 module: proxmox_vm_disk
 short_description: Manage individual VM disks in Proxmox VE
 description:
-  - Resize, move, or import disks for a virtual machine in Proxmox VE.
+  - Resize, move, or import disks for a virtual machine in Proxmox VE, or remove an unused disk.
   - C(resize) and C(import) are actions; they always report a change.
   - C(move) reads the VM config first. A disk already on O(storage) (in O(format), if given) reports
     no change, also in check mode. Otherwise it calls C(POST /nodes/{node}/qemu/{vmid}/move_disk),
@@ -21,6 +21,13 @@ description:
   - Proxmox VE refuses a move to the same storage in the same format, so the module never sends one.
   - C(efidisk0) and C(tpmstate0) can be moved like other disks. Proxmox VE decides whether a disk of a
     running VM can be moved; if it refuses, the module fails with its error. Stop the VM and retry.
+  - C(remove_unused) removes one C(unusedN) entry from the VM config and so deletes its volume.
+    O(disk) must be an C(unusedN) key; any other disk is refused. The module reads the config first.
+    An absent key reports no change. If O(volume) is given and the key holds a different volume,
+    the module fails and changes nothing. Otherwise it sends C(delete=<key>) with the config digest to
+    C(PUT /nodes/{node}/qemu/{vmid}/config), waits for any task it returns, then re-reads the config
+    and lists the volume's storage to check that the key and the volume are gone.
+    Check mode reports whether the key would be removed and which volume it holds.
 version_added: "1.0.0"
 author:
   - Steve Fulmer (@stevefulme1)
@@ -38,6 +45,7 @@ options:
   disk:
     description:
       - The disk identifier (e.g. C(scsi0), C(virtio0), C(sata1), C(efidisk0), C(tpmstate0)).
+      - For C(remove_unused), an C(unusedN) key such as C(unused0).
     type: str
     required: true
   action:
@@ -49,6 +57,7 @@ options:
       - resize
       - move
       - import
+      - remove_unused
   size:
     description:
       - The new size or size increment for the C(resize) action.
@@ -83,15 +92,20 @@ options:
     description:
       - Bandwidth limit for C(move), in KiB/s. Without it, the storage or datacenter limit applies.
     type: int
+  volume:
+    description:
+      - For C(remove_unused), the volume ID O(disk) must hold, such as C(local:100/vm-100-disk-0.qcow2).
+      - If the key holds a different volume, the module fails and removes nothing.
+    type: str
   digest:
     description:
-      - For C(move), the VM config digest the move must match.
+      - For C(move) and C(remove_unused), the VM config digest the change must match.
       - Without it, the module sends the digest of the config it read, so a config changed in
-        between makes the move fail instead of acting on stale data.
+        between makes the change fail instead of acting on stale data.
     type: str
   timeout:
     description:
-      - Seconds to wait for the C(move) task.
+      - Seconds to wait for the C(move) task, or for a C(remove_unused) task if the API returns one.
     type: int
     default: 3600
 extends_documentation_fragment:
@@ -137,6 +151,18 @@ EXAMPLES = r'''
     source: /var/lib/vz/images/focal-server-cloudimg-amd64.img
     storage: local-lvm
     format: raw
+
+- name: Remove the source volume a move left behind
+  stevefulme1.proxmox.proxmox_vm_disk:
+    api_host: proxmox.example.com
+    api_user: root@pam
+    api_token_id: mytoken
+    api_token_secret: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+    node: pve1
+    vmid: 100
+    disk: unused0
+    action: remove_unused
+    volume: local:100/vm-100-disk-0.qcow2
 '''
 
 RETURN = r'''
@@ -172,18 +198,27 @@ unused_key:
   type: str
   returned: action is move and the disk was moved
   sample: unused0
-upid:
-  description: For C(move), the move task.
+removed_volume:
+  description:
+    - For C(remove_unused), the volume ID the C(unusedN) key held, now removed.
+    - In check mode, the volume that would be removed. Null when the key is absent.
   type: str
-  returned: action is move and the disk was moved
+  returned: action is remove_unused
+  sample: local:100/vm-100-disk-0.qcow2
+upid:
+  description:
+    - For C(move), the move task.
+    - For C(remove_unused), the task the config change returned, if any.
+  type: str
+  returned: action is move and the disk was moved, or action is remove_unused and the API returned a task
 task:
-  description: For C(move), the final status of the move task.
+  description: The final status of the task in RV(upid).
   type: dict
-  returned: action is move and the disk was moved
+  returned: when RV(upid) is returned
 diff:
-  description: For C(move), the disk's volume before and after.
+  description: For C(move), the disk's volume before and after; for C(remove_unused), the key before and after.
   type: dict
-  returned: action is move
+  returned: action is move or remove_unused
 '''
 
 import re
@@ -194,6 +229,7 @@ from ansible_collections.stevefulme1.proxmox.plugins.module_utils.proxmox import
 )
 
 FORMAT_SUFFIXES = ('raw', 'qcow2', 'vmdk')
+UNUSED_KEY_RE = re.compile(r'^unused\d+$')
 
 
 def _do_resize(proxmox, node, vmid, disk, size):
@@ -290,7 +326,7 @@ def _move(proxmox_module, proxmox, node, vmid, disk):
     new_volume = drive_volume(after.get(disk))
     unused_key = None
     for key in sorted(after):
-        if re.match(r'^unused\d+$', key) and drive_volume(after[key]) == old_volume:
+        if UNUSED_KEY_RE.match(key) and drive_volume(after[key]) == old_volume:
             unused_key = key
             break
     if volume_storage(new_volume) != storage:
@@ -303,6 +339,71 @@ def _move(proxmox_module, proxmox, node, vmid, disk):
                      diff=dict(before=dict(volume=old_volume), after=dict(volume=new_volume)), **result)
 
 
+def volume_listed(module, proxmox, node, vmid, volid, fail_extra):
+    """Whether the volid still shows in its storage's content listing on the node."""
+    storage = volume_storage(volid)
+    try:
+        contents = proxmox.nodes(node).storage(storage).content.get(vmid=vmid)
+    except Exception as e:
+        module.fail_json(msg="Failed to list storage '{0}' on node '{1}' to check that {2} is gone: {3}".format(
+            storage, node, volid, e), **fail_extra)
+    if not isinstance(contents, list):
+        module.fail_json(msg="Unexpected content listing for storage '{0}': {1!r}".format(storage, contents),
+                         **fail_extra)
+    return any(isinstance(item, dict) and item.get('volid') == volid for item in contents)
+
+
+def _remove_unused(proxmox_module, proxmox, node, vmid, disk):
+    module = proxmox_module.module
+    params = module.params
+    result = dict(vmid=vmid, disk=disk)
+
+    if not UNUSED_KEY_RE.match(disk):
+        module.fail_json(msg="remove_unused only removes unusedN keys; '{0}' is not one.".format(disk), **result)
+
+    config = get_config(module, proxmox, node, vmid)
+    if disk not in config:
+        module.exit_json(changed=False, removed_volume=None,
+                         msg="VM {0} has no '{1}'; nothing to remove.".format(vmid, disk),
+                         diff=dict(before=dict(), after=dict()), **result)
+
+    volume = drive_volume(config[disk])
+    if params['volume'] is not None and params['volume'] != volume:
+        module.fail_json(msg="'{0}' of VM {1} holds '{2}', not '{3}'; nothing was removed.".format(
+            disk, vmid, volume, params['volume']), volume=volume, **result)
+
+    diff = dict(before={disk: volume}, after=dict())
+    if module.check_mode:
+        module.exit_json(changed=True, removed_volume=volume,
+                         msg="'{0}' ({1}) of VM {2} would be removed.".format(disk, volume, vmid),
+                         diff=diff, **result)
+
+    data = {'delete': disk}
+    digest = params['digest'] or config.get('digest')
+    if digest:
+        data['digest'] = digest
+    try:
+        upid = proxmox.nodes(node).qemu(vmid).config.put(**data)
+    except Exception as e:
+        module.fail_json(msg="Failed to remove '{0}' ({1}) of VM {2}: {3}".format(disk, volume, vmid, e),
+                         volume=volume, **result)
+    if isinstance(upid, str) and upid.startswith('UPID:'):
+        result['task'] = cl.wait_for_task(proxmox_module, upid, params['timeout'], 'unused disk removal',
+                                          volume=volume, **result)
+        result['upid'] = upid
+
+    after = get_config(module, proxmox, node, vmid)
+    if disk in after:
+        module.fail_json(msg="'{0}' is still in the config of VM {1} after the removal: {2}".format(
+            disk, vmid, after[disk]), volume=volume, **result)
+    if volume_storage(volume) and volume_listed(module, proxmox, node, vmid, volume, dict(result, volume=volume)):
+        module.fail_json(
+            msg="'{0}' was removed from VM {1}, but volume {2} still exists (a snapshot may still use it).".format(
+                disk, vmid, volume), volume=volume, **result)
+    module.exit_json(changed=True, removed_volume=volume,
+                     msg="'{0}' ({1}) removed from VM {2}.".format(disk, volume, vmid), diff=diff, **result)
+
+
 def main():
     proxmox_module = ProxmoxModule(
         argument_spec=dict(
@@ -311,7 +412,7 @@ def main():
             disk=dict(type='str', required=True),
             action=dict(
                 type='str', required=True,
-                choices=['resize', 'move', 'import'],
+                choices=['resize', 'move', 'import', 'remove_unused'],
             ),
             size=dict(type='str'),
             storage=dict(type='str'),
@@ -319,6 +420,7 @@ def main():
             format=dict(type='str', choices=['raw', 'qcow2', 'vmdk']),
             delete=dict(type='bool', default=False),
             bwlimit=dict(type='int'),
+            volume=dict(type='str'),
             digest=dict(type='str'),
             timeout=dict(type='int', default=3600),
         ),
@@ -339,6 +441,8 @@ def main():
 
     if action == 'move':
         _move(proxmox_module, proxmox, node, vmid, disk)
+    if action == 'remove_unused':
+        _remove_unused(proxmox_module, proxmox, node, vmid, disk)
 
     if module.check_mode:
         module.exit_json(

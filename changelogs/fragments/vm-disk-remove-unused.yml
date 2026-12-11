@@ -1,0 +1,7 @@
+minor_changes:
+  - >-
+    ``proxmox_vm_disk`` - add ``action=remove_unused`` to remove one ``unusedN`` key, and so its volume, from a VM
+    config. Only ``unusedN`` keys are accepted; an absent key reports no change, and a ``volume`` that doesn't match
+    the key fails without changing anything. The module sends the config digest, waits for any task, then checks
+    that the key and the volume are gone and returns ``removed_volume``. Check mode reports the volume that would
+    be removed (H-026).
